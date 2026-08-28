@@ -1,0 +1,21 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mdpolish-govdoc-pilot"
+version = "0.1.0"
+description = "Consumer-side GovDoc pilot for the published mdpolish wheel"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3,<10",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/govdoc_pilot"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

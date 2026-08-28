@@ -5,13 +5,22 @@
 
 ## 当前阶段
 
-2026-08-28 已建立独立仓库的治理与 Wiki 框架，并批准
-[`0001-establish-independent-govdoc-pilot.md`](research-wiki/design/0001-establish-independent-govdoc-pilot.md)。
+2026-08-28 已批准并实施：
 
-当前尚未安装项目虚拟环境或正式 wheel，尚未创建 Python 包、GovDoc Modifier、profile、Pipeline、公共 CLI、测试或
-清洗产物，也没有运行真实文书清洗。已有目录只表示项目边界已经建立，不表示具备可运行能力。
+- [`0001-establish-independent-govdoc-pilot.md`](research-wiki/design/0001-establish-independent-govdoc-pilot.md)：建立独立仓库、
+  数据边界和 Wiki 治理；
+- [`0002-establish-basic-consumer-framework.md`](research-wiki/design/0002-establish-basic-consumer-framework.md)：安装并校验
+  `mdpolish v0.7.0` 正式 wheel，建立固定输入发现、空 Pipeline、逐文档运行和官方评审产物骨架。
 
-任何清洗语义、规则顺序、输入适配、输出格式、报告和验收口径，都必须先在本项目新增 design 并等待明确批准。
+同日完成了
+[`govdoc-markdown-cleaning-opportunities.md`](research-wiki/reference/govdoc-markdown-cleaning-opportunities.md) 的只读问题
+盘点：当前证据可拆成 18 个候选 Modifier 职责，另有 6 类问题必须交给回源、表格恢复、OCR、资产或对比流程。该报告
+不是已批准规则，不改变当前空 Pipeline。
+
+当前项目有可运行的基础框架和 7 项虚构输入测试，但 **没有任何 Modifier、清洗规则或 profile**。空 Pipeline 只会原样
+返回输入；存在 `cleaned/` 输出能力不表示已经清洗 GovDoc，也没有对真实文书运行本入口。
+
+后续选择上游通用 Modifier、编写 GovDoc Modifier、确定规则顺序或运行真实清洗前，仍须新增 design 并获得明确批准。
 
 ## 当前数据边界
 
@@ -24,6 +33,9 @@
 这些文件来自真实业务材料，始终只读。`/home/lihaoze/gov_test_data/` 下的其他文件不自动进入本项目输入范围。
 后续实验产物只能写入本仓库被 Git 忽略的 `artifacts/`，不得覆盖、移动、重命名或提交真实输入。
 完整 cleaned、Markdown report 和 full JSON 都可能还原原文，只能作为本地敏感产物保存。
+
+2026-08-28 只读检查得到 45 个范围内 Markdown，分布在 7 个 `uploads` 目录；范围外另有 9 个 Markdown，基础框架不会
+递归扫描或处理它们。跨目录存在相同 basename，因此产物保留输入相对于 `compare/` 的目录层级。
 
 ## 仓库关系
 
@@ -38,7 +50,7 @@
 共用的消费侧框架。规则成熟后，迁移目标是必要的规则代码、合成测试和匿名验证事实，不是把本项目变成
 GovDoc-compare 的长期运行依赖。
 
-## 当前目录
+## 项目结构
 
 ```text
 mdpolish-govdoc-pilot/
@@ -46,6 +58,13 @@ mdpolish-govdoc-pilot/
 ├── AGENTS.md
 ├── CLAUDE.md
 ├── .gitignore
+├── pyproject.toml
+├── src/govdoc_pilot/
+│   ├── __init__.py
+│   ├── govdoc_pipeline.py          # 当前返回不含 Modifier 的 Pipeline
+│   └── __main__.py                 # 固定输入发现、逐文档运行与产物写入
+├── tests/
+│   └── test_govdoc_pipeline.py     # 只使用虚构输入和临时目录
 └── research-wiki/
     ├── README.md
     ├── design/
@@ -55,4 +74,64 @@ mdpolish-govdoc-pilot/
     └── scratch/
 ```
 
-当前没有可用的安装、运行或验证命令。后续实现完成并实际验证后，命令只在本文件或对应 guide 的唯一权威位置记录。
+## 安装
+
+正式 wheel 来自 private GitHub Release。新环境在仓库根目录执行：
+
+```bash
+gh auth status
+python -m venv .venv
+mkdir -p .wheel-cache
+gh release download v0.7.0 \
+  --repo Bepr4/mdpolish \
+  --pattern 'mdpolish-0.7.0-py3-none-any.whl*' \
+  --dir .wheel-cache
+(cd .wheel-cache && sha256sum -c mdpolish-0.7.0-py3-none-any.whl.sha256)
+.venv/bin/python -m pip install .wheel-cache/mdpolish-0.7.0-py3-none-any.whl
+.venv/bin/python -m pip install -e '.[dev]'
+```
+
+当前没有规则需要 `lexical` extra；未来引入额外依赖必须先经过 design。
+
+## 验证
+
+```bash
+.venv/bin/python -c \
+  'import importlib.metadata, mdpolish; print(mdpolish.__file__); print(importlib.metadata.version("mdpolish"))'
+.venv/bin/python -m pip check
+.venv/bin/python -m pytest -q
+```
+
+实际导入路径必须位于本项目 `.venv` 的 `site-packages`，版本必须是 `0.7.0`，不能来自相邻 `mdpolish` 源码仓库。
+
+## 运行边界
+
+固定入口是：
+
+```bash
+.venv/bin/python -m govdoc_pilot
+```
+
+该命令会读取当前真实输入并生成包含原文的敏感产物。**截至 2026-08-28 尚未对真实输入执行。** 当前 Pipeline 为空，
+即使执行也只会产生零 Modifier、零 Change 的未变化副本和评审材料，不代表完成清洗。
+
+产物按输入相对路径写入：
+
+```text
+artifacts/v0.7.0/
+├── cleaned/<case>/uploads/<name>.md
+├── reports/<case>/uploads/<name>.review.md
+└── json/<case>/uploads/<name>.review.json
+```
+
+不同文档独立处理；读取或评审构建失败会清除该文档的同版本旧产物并继续，任一文档有问题时命令最终返回非零退出码。
+
+官方评审器只读取指定目录直属的 full JSON，不递归扫描 `json/`。真实产物生成后应一次打开一个 case，例如：
+
+```bash
+.venv/bin/mdpolish-reviewer \
+  --review-dir artifacts/v0.7.0/json/001-2/uploads
+```
+
+完整的当前框架机制与限制见
+[`basic-wheel-consumer-framework.md`](research-wiki/explanation/basic-wheel-consumer-framework.md)。
