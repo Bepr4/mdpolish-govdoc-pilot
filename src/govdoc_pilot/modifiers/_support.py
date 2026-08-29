@@ -1,0 +1,233 @@
+"""GovDoc Modifier 共用的精确范围辅助。"""
+
+from __future__ import annotations
+
+from bisect import bisect_right
+from dataclasses import dataclass
+import re
+from typing import Iterable
+
+from mdpolish import DocumentSnapshot, ProposedChange, TextEdit, TextSpan
+
+
+@dataclass(frozen=True, slots=True)
+class PhysicalLine:
+    """保留原始换行边界的一条物理行。"""
+
+    start: int
+    content_end: int
+    end: int
+
+
+@dataclass(frozen=True, slots=True)
+class RangeIndex:
+    """提供稳定、只读的保护范围查询。"""
+
+    spans: tuple[tuple[int, int], ...]
+    starts: tuple[int, ...]
+
+    @classmethod
+    def build(cls, spans: Iterable[tuple[int, int]]) -> RangeIndex:
+        ordered = sorted((start, end) for start, end in spans if start < end)
+        merged: list[tuple[int, int]] = []
+        for start, end in ordered:
+            if merged and start <= merged[-1][1]:
+                previous_start, previous_end = merged[-1]
+                merged[-1] = (previous_start, max(previous_end, end))
+            else:
+                merged.append((start, end))
+        frozen = tuple(merged)
+        return cls(frozen, tuple(start for start, _ in frozen))
+
+    def contains(self, position: int) -> bool:
+        """判断字符位置是否落在保护范围内。"""
+        index = bisect_right(self.starts, position) - 1
+        return index >= 0 and position < self.spans[index][1]
+
+    def overlaps(self, start: int, end: int) -> bool:
+        """判断半开区间是否与任一保护范围相交。"""
+        if start == end:
+            return self.contains(start)
+        index = bisect_right(self.starts, start) - 1
+        if index >= 0 and self.spans[index][1] > start:
+            return True
+        next_index = index + 1
+        return next_index < len(self.spans) and self.spans[next_index][0] < end
+
+
+def physical_lines(markdown: str) -> tuple[PhysicalLine, ...]:
+    """按 LF、CRLF 或 CR 切分，并保留各自半开区间。"""
+    lines: list[PhysicalLine] = []
+    start = 0
+    cursor = 0
+    while cursor < len(markdown):
+        character = markdown[cursor]
+        if character not in "\r\n":
+            cursor += 1
+            continue
+        end = cursor + 1
+        if character == "\r" and end < len(markdown) and markdown[end] == "\n":
+            end += 1
+        lines.append(PhysicalLine(start=start, content_end=cursor, end=end))
+        start = end
+        cursor = end
+    if start < len(markdown):
+        lines.append(PhysicalLine(start=start, content_end=len(markdown), end=len(markdown)))
+    return tuple(lines)
+
+
+_FENCE_OPEN_RE = re.compile(r"^ {0,3}(?P<marker>`{3,}|~{3,})(?P<rest>.*)$")
+
+
+def fenced_code_ranges(markdown: str) -> RangeIndex:
+    """保守识别 CommonMark 风格围栏代码块。"""
+    spans: list[tuple[int, int]] = []
+    opening_start: int | None = None
+    marker_character = ""
+    marker_length = 0
+
+    for line in physical_lines(markdown):
+        content = markdown[line.start : line.content_end]
+        if opening_start is None:
+            match = _FENCE_OPEN_RE.fullmatch(content)
+            if match is None:
+                continue
+            marker = match.group("marker")
+            if marker[0] == "`" and "`" in match.group("rest"):
+                continue
+            opening_start = line.start
+            marker_character = marker[0]
+            marker_length = len(marker)
+            continue
+
+        close_match = re.fullmatch(
+            rf" {{0,3}}{re.escape(marker_character)}{{{marker_length},}}[ \t]*",
+            content,
+        )
+        if close_match is not None:
+            spans.append((opening_start, line.end))
+            opening_start = None
+            marker_character = ""
+            marker_length = 0
+
+    if opening_start is not None:
+        spans.append((opening_start, len(markdown)))
+    return RangeIndex.build(spans)
+
+
+def _inline_code_ranges(markdown: str, blocked_lines: RangeIndex) -> list[tuple[int, int]]:
+    spans: list[tuple[int, int]] = []
+    for line in physical_lines(markdown):
+        if blocked_lines.overlaps(line.start, line.end):
+            continue
+        cursor = line.start
+        while cursor < line.content_end:
+            if markdown[cursor] != "`":
+                cursor += 1
+                continue
+            run_end = cursor + 1
+            while run_end < line.content_end and markdown[run_end] == "`":
+                run_end += 1
+            run_length = run_end - cursor
+            search = run_end
+            closing_end: int | None = None
+            while search < line.content_end:
+                candidate = markdown.find("`", search, line.content_end)
+                if candidate < 0:
+                    break
+                candidate_end = candidate + 1
+                while candidate_end < line.content_end and markdown[candidate_end] == "`":
+                    candidate_end += 1
+                if candidate_end - candidate == run_length:
+                    closing_end = candidate_end
+                    break
+                search = candidate_end
+            if closing_end is None:
+                # 未闭合代码跨度无法安全解析，保护到当前物理行末。
+                spans.append((cursor, line.content_end))
+                break
+            spans.append((cursor, closing_end))
+            cursor = closing_end
+    return spans
+
+
+def _html_comment_ranges(markdown: str) -> list[tuple[int, int]]:
+    spans: list[tuple[int, int]] = []
+    cursor = 0
+    while True:
+        start = markdown.find("<!--", cursor)
+        if start < 0:
+            break
+        closing = markdown.find("-->", start + 4)
+        if closing < 0:
+            spans.append((start, len(markdown)))
+            break
+        end = closing + 3
+        spans.append((start, end))
+        cursor = end
+    return spans
+
+
+def common_protected_ranges(markdown: str) -> RangeIndex:
+    """返回围栏、缩进、行内代码和 HTML 注释保护范围。"""
+    fences = fenced_code_ranges(markdown)
+    indented: list[tuple[int, int]] = []
+    for line in physical_lines(markdown):
+        if fences.overlaps(line.start, line.end):
+            continue
+        content = markdown[line.start : line.content_end]
+        if content.startswith("    ") or content.startswith("\t"):
+            indented.append((line.start, line.end))
+    blocked_lines = RangeIndex.build((*fences.spans, *indented))
+    return RangeIndex.build(
+        (
+            *blocked_lines.spans,
+            *_inline_code_ranges(markdown, blocked_lines),
+            *_html_comment_ranges(markdown),
+        )
+    )
+
+
+def proposal_for_edit(
+    snapshot: DocumentSnapshot,
+    *,
+    start: int,
+    end: int,
+    replacement: str,
+    reason: str,
+) -> ProposedChange:
+    """构造绑定当前快照的一条精确修改提议。"""
+    return ProposedChange(
+        snapshot_sha256=snapshot.sha256,
+        reason=reason,
+        edits=(
+            TextEdit(
+                snapshot_sha256=snapshot.sha256,
+                span=TextSpan(start, end),
+                expected_text=snapshot.markdown[start:end],
+                replacement=replacement,
+            ),
+        ),
+    )
+
+
+def proposal_for_edits(
+    snapshot: DocumentSnapshot,
+    *,
+    edits: tuple[tuple[int, int, str], ...],
+    reason: str,
+) -> ProposedChange:
+    """把同一语义动作的多处不相交编辑绑定为原子提议。"""
+    return ProposedChange(
+        snapshot_sha256=snapshot.sha256,
+        reason=reason,
+        edits=tuple(
+            TextEdit(
+                snapshot_sha256=snapshot.sha256,
+                span=TextSpan(start, end),
+                expected_text=snapshot.markdown[start:end],
+                replacement=replacement,
+            )
+            for start, end, replacement in edits
+        ),
+    )

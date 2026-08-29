@@ -1,0 +1,23 @@
+"""当前已批准的 GovDoc Modifier 工厂。"""
+
+from .m01_remove_empty_atx_heading import build_m01_modifier
+from .m02_fix_atx_heading_spacing import build_m02_modifier
+from .m03_unlink_word_toc import build_m03_modifier
+from .m04_remove_empty_html_table_row import build_m04_modifier
+from .m05_unwrap_center_div import build_m05_modifier
+from .m06_format_strict_html_table import build_m06_modifier
+from .m07_unescape_hyphen import build_m07_modifier
+from .m08_normalize_special_spaces import build_m08_modifier
+from .m16_remove_markdown_image import build_m16_modifier
+
+__all__ = [
+    "build_m01_modifier",
+    "build_m02_modifier",
+    "build_m03_modifier",
+    "build_m04_modifier",
+    "build_m05_modifier",
+    "build_m06_modifier",
+    "build_m07_modifier",
+    "build_m08_modifier",
+    "build_m16_modifier",
+]

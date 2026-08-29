@@ -1,7 +1,9 @@
 # GovDoc 基础 wheel 消费框架怎样工作
 
-当前项目需要先验证正式 `mdpolish` wheel、真实文件边界和本地产物流程，再用 GovDoc 证据决定清洗规则。基础框架因此
-刻意把“能运行文件流程”和“已经具备清洗能力”分开：前者已经实现，后者尚未开始。
+当前项目用正式 `mdpolish` wheel 处理固定范围内的 GovDoc Markdown。文件发现、产物映射与失败隔离属于消费框架；当前
+九项清洗职责和顺序由已批准的
+[`0003-implement-first-nine-govdoc-modifiers.md`](../design/0003-implement-first-nine-govdoc-modifiers.md) 决定。二者分层，避免
+文件流程替规则猜测语义，也避免 Modifier 直接访问真实文件系统。
 
 ## 当前数据流
 
@@ -27,14 +29,20 @@ GovDoc 输入跨多个 case 存在相同 basename。若像论文 pilot 一样把
 这也意味着上游评审器需要逐个打开 JSON 叶子目录。评审器只读取显式目录的直属 JSON，本项目不为方便而包装其内部
 接口或另写递归服务。
 
-## 当前 Pipeline 为什么为空
+## 当前 Pipeline 怎样组合规则
 
-项目尚未批准任何 GovDoc 清洗语义，也没有证据支持直接沿用英文论文规则。`build_pipeline()` 因此返回零 Modifier 的
-Pipeline。这样可以真实验证 wheel 状态、review 交接、换行保留、输出映射和失败隔离，又不会把候选规则伪装成当前
-能力。
+`build_pipeline()` 固定按 M01、M02、M03、M04、M05、M06、M07、M08、M16 的顺序构造九项 Modifier。每个规则读取前一
+项应用后的新快照，最终再由正式 Pipeline 复查全部规则；仍有提议时结果是 `unstable`，不会靠重复运行补第二遍。
 
-空 Pipeline 的成功结果应与输入逐字一致，并报告零 Modifier、零 Change。这样的结果只能证明基础消费框架工作正常，
-不能证明文档得到清洗、指标改善或适合生产。
+每个项目规则只读取 `DocumentSnapshot.markdown` 并返回绑定当前哈希的精确编辑；M05 的开闭标签必须作为同一条原子提议
+一起删除。M06 文件只返回正式 wheel 的 `html_table_layout()`，保留上游 ID、版本和适用边界，不复制实现。M16 根据当前
+Markdown-only profile 删除三类已审计图片语法，不读取图片目录；输入范围变化时不能沿用这一假设。
+
+M04 先删除严格空 HTML 表格行，M05 再去除精确居中外壳，M06 才布局上游支持的严格单行表格。M07 和 M08 在其后仍保护
+HTML 表格块，不把表格单元格当普通正文。各项的精确处理和保留条件以代码与测试为运行事实，设计记录解释选择和代价。
+
+Pipeline 返回 `success` 只证明当前规则稳定执行；真实候选数量、内容质量改善和生产适用性仍需分别评估，不能由自动测试
+结果替代。
 
 ## 安全边界
 
@@ -42,7 +50,7 @@ Pipeline。这样可以真实验证 wheel 状态、review 交接、换行保留�
 - cleaned、Markdown report 和 full JSON 都可能还原真实内容，只能位于被 Git 忽略的 `artifacts/`；
 - UTF-8 解码异常会显式失败，不使用替换字符或静默降级；
 - 只清理当前文档映射到当前版本目录的旧产物，不碰输入、其他版本或相邻仓库；
-- 当前实现只安装 `mdpolish` 基础 wheel，不包含词典或论文项目 Modifier。
+- 当前实现只安装 `mdpolish` 基础 wheel，不包含词典或论文项目 Modifier，也没有新增运行依赖。
 
 准确的安装、验证和运行命令只在根 README 维护。框架结构或运行行为变化时更新本文；规则选择和清洗原因应由后续
 design 批准后另行说明。
