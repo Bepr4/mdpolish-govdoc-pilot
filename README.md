@@ -16,29 +16,33 @@
 - [`0004-stabilize-image-removal-order.md`](research-wiki/design/0004-stabilize-image-removal-order.md)：2026-08-29 修正 M16
   删除图片后产生下游格式候选的顺序问题，并改为复用 wheel 的公开物理行范围；
 - [`0005-rebuild-json-all-review-view.md`](research-wiki/design/0005-rebuild-json-all-review-view.md)：2026-08-29 批准每次
-  批处理后依据本轮实际写出的 full JSON 重建可由官方前端一次打开的 `json-all/` 硬链接视图。
+  批处理后依据本轮实际写出的 full JSON 重建可由官方前端一次打开的 `json-all/` 硬链接视图；
+- [`0006-narrow-compare-core-pipeline.md`](research-wiki/design/0006-narrow-compare-core-pipeline.md)：2026-08-29 根据
+  Compare match-unit 影响审计，把当前 Pipeline 收缩为 M05、M07，其他七项实现和独立测试继续保留。
 
 2026-08-28 还完成了
 [`govdoc-markdown-cleaning-opportunities.md`](research-wiki/reference/govdoc-markdown-cleaning-opportunities.md) 的只读问题
 盘点：当前证据可拆成 16 个候选 Modifier 职责，另有 6 类问题必须交给回源、表格恢复、OCR、资产或对比流程。该报告
-不是已批准规则；只有 0003 明确选择的九项已经进入当前 Pipeline。
+不是已批准规则；0003 批准了首批九项实现，当前 Pipeline 成员由后续 0006 决定。
 
 各候选的单一职责、真实统计、匿名例子和不处理边界统一查阅
 [`govdoc-modifier-responsibility-catalog.md`](research-wiki/reference/govdoc-modifier-responsibility-catalog.md)。M18 已明确为
 必须治理的清洗问题；N02 损坏 HTML 表格也必须治理，但它属于恢复流程，不计入字符串 Modifier 数量。两者的具体算法和
 输出契约仍须经过后续 design。
 
-当前项目有可运行的基础框架、9 个 Modifier 和 41 项虚构输入测试。九项规则各自位于独立文件，其中 M06 直接复用正式
-wheel 的 `html_table_layout()`，其余八项是本项目的纯提议函数。M16 只适用于当前“Markdown 输入目录没有图片资产”的
-固定 profile，不是通用图片清理规则。
+当前项目有可运行的基础框架、9 个已实现 Modifier 和 41 项虚构输入测试。九项规则各自位于独立文件，其中 M06 直接复用
+正式 wheel 的 `html_table_layout()`，其余八项是本项目的纯提议函数。面向 Compare 的当前 Pipeline 只选择 M05、M07；
+M01、M02、M03、M06、M08 已移出核心，M04、M16 等待各自专项策略，不等于删除或否定其独立职责。
 
 2026-08-29 已完成一次只读、内存内的候选聚合审计；随后经项目负责人明确授权运行首批真实清洗。45 份输入中 44 份为
 `success` 并写出 cleaned、Markdown report 和 full JSON，1 份为 `unstable`，只写出 report 和 full JSON、不提供 cleaned。
 增加规则、改变语义、成员、顺序或 profile，仍须经过对应 design 和明确批准。
 
-上述 44/1 是首次真实运行留下的产物状态。0004 已将当前代码顺序调整为 M16、M01—M08，并用虚构回归测试消除已知
-交互。随后对同一 45 份输入做了一次只读、内存内的完整 Pipeline 审计，得到 45/45 `success`、零 residual；审计没有
-写入输入或 `artifacts/`。尚未重新运行真实入口，因此 `artifacts/` 仍保留首次运行结果。
+上述 44/1 是首次九项 Pipeline 真实运行留下的产物状态。0004 随后把当时的顺序调整为 M16、M01—M08，并在内存审计中
+得到 45/45 `success`、零 residual。之后逐阶段比较清洗前后的 Compare match unit，只有 M05、M07 已证明按自身职责
+改善直接算法输入；0006 因此把当前代码收缩为 `M05 → M07`。这些调查和 0006 实施均未运行真实入口，`artifacts/` 仍
+保留首次九项运行结果。收缩后的不落盘审计同样得到 45/45 `success`、零 residual，M05 为 2,621 条提议/5,242 个编辑，
+M07 为 1,240 条提议和编辑；单次纯 Pipeline 用时 45.604 秒，输入与 `artifacts/` 均未改变。
 
 ## 当前数据边界
 
@@ -79,7 +83,7 @@ mdpolish-govdoc-pilot/
 ├── pyproject.toml
 ├── src/govdoc_pilot/
 │   ├── __init__.py
-│   ├── govdoc_pipeline.py          # 按批准顺序组装九项 Modifier
+│   ├── govdoc_pipeline.py          # 按批准顺序组装 M05、M07
 │   ├── modifiers/                  # 每项规则一个文件，另含最小范围辅助
 │   └── __main__.py                 # 固定输入发现、逐文档运行与产物写入
 ├── tests/
@@ -132,9 +136,10 @@ gh release download v0.7.0 \
 .venv/bin/python -m govdoc_pilot
 ```
 
-该命令会读取当前真实输入并生成包含原文的敏感产物。2026-08-29 经明确授权首次运行，产物状态为 44 份 `success`、
-1 份 `unstable`。0004 已在当前代码中修正该顺序问题，但尚未重跑真实入口；再次运行仍需要对应授权，并会按同一输入的
-固定路径覆盖当前 `v0.7.0` report/JSON，`success` 时覆盖 cleaned，非 `success` 时删除旧 cleaned。
+该命令会读取当前真实输入并生成包含原文的敏感产物。2026-08-29 经明确授权首次运行，九项 Pipeline 产物状态为 44 份
+`success`、1 份 `unstable`。当前代码已经历 0004 顺序修正，并由 0006 收缩为 M05、M07，但尚未重跑真实入口；再次运行
+仍需要对应授权，并会按同一输入的固定路径覆盖当前 `v0.7.0` report/JSON，`success` 时覆盖 cleaned，非 `success` 时
+删除旧 cleaned。
 
 产物按输入相对路径写入：
 
