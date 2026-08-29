@@ -18,31 +18,41 @@
 - [`0005-rebuild-json-all-review-view.md`](research-wiki/design/0005-rebuild-json-all-review-view.md)：2026-08-29 批准每次
   批处理后依据本轮实际写出的 full JSON 重建可由官方前端一次打开的 `json-all/` 硬链接视图；
 - [`0006-narrow-compare-core-pipeline.md`](research-wiki/design/0006-narrow-compare-core-pipeline.md)：2026-08-29 根据
-  Compare match-unit 影响审计，把当前 Pipeline 收缩为 M05、M07，其他七项实现和独立测试继续保留。
+  Compare match-unit 影响审计，把当时的 Pipeline 收缩为 M05、M07，其他七项实现和独立测试继续保留；
+- [`0007-add-content-pollution-modifiers.md`](research-wiki/design/0007-add-content-pollution-modifiers.md)：2026-08-29
+  批准并实现 M17 与拆分后的 M18a、M18b、M18c；命中批准形态时直接删除完整物理行内容，并加入 Compare 核心
+  Pipeline。
 
 2026-08-28 还完成了
 [`govdoc-markdown-cleaning-opportunities.md`](research-wiki/reference/govdoc-markdown-cleaning-opportunities.md) 的只读问题
-盘点：当前证据可拆成 16 个候选 Modifier 职责，另有 6 类问题必须交给回源、表格恢复、OCR、资产或对比流程。该报告
-不是已批准规则；0003 批准了首批九项实现，当前 Pipeline 成员由后续 0006 决定。
+盘点：当时的证据可拆成 16 个 umbrella Modifier 职责，另有 6 类问题必须交给回源、表格恢复、OCR、资产或对比流程。
+该报告不是已批准规则；0003 批准了首批九项实现，0007 又把 M18 umbrella 拆成三个运行时 Modifier，因此当前共有
+18 个具体职责。
 
 各候选的单一职责、真实统计、匿名例子和不处理边界统一查阅
-[`govdoc-modifier-responsibility-catalog.md`](research-wiki/reference/govdoc-modifier-responsibility-catalog.md)。M18 已明确为
-必须治理的清洗问题；N02 损坏 HTML 表格也必须治理，但它属于恢复流程，不计入字符串 Modifier 数量。两者的具体算法和
-输出契约仍须经过后续 design。
+[`govdoc-modifier-responsibility-catalog.md`](research-wiki/reference/govdoc-modifier-responsibility-catalog.md)。M17 与 M18
+首版算法、保护边界和直接删除契约已由 0007 批准；N02 损坏 HTML 表格也必须治理，但它属于恢复流程，不计入字符串
+Modifier 数量，具体算法和输出契约仍须经过后续 design。
 
-当前项目有可运行的基础框架、9 个已实现 Modifier 和 41 项虚构输入测试。九项规则各自位于独立文件，其中 M06 直接复用
-正式 wheel 的 `html_table_layout()`，其余八项是本项目的纯提议函数。面向 Compare 的当前 Pipeline 只选择 M05、M07；
-M01、M02、M03、M06、M08 已移出核心，M04、M16 等待各自专项策略，不等于删除或否定其独立职责。
+当前项目有可运行的基础框架、13 个已实现 Modifier 和 61 项虚构输入测试。各项规则位于独立文件，其中 M06 直接复用
+正式 wheel 的 `html_table_layout()`，其余十二项是本项目的纯提议函数。面向 Compare 的当前 Pipeline 固定为
+`M05 → M17 → M18c → M18b → M18a → M07`；M01、M02、M03、M06、M08 已移出核心，M04、M16 等待各自专项策略，
+不等于删除或否定其独立职责。
 
-2026-08-29 已完成一次只读、内存内的候选聚合审计；随后经项目负责人明确授权运行首批真实清洗。45 份输入中 44 份为
-`success` 并写出 cleaned、Markdown report 和 full JSON，1 份为 `unstable`，只写出 report 和 full JSON、不提供 cleaned。
-增加规则、改变语义、成员、顺序或 profile，仍须经过对应 design 和明确批准。
+2026-08-29 已完成一次只读、内存内的候选聚合审计；随后经项目负责人明确授权运行首批九项真实清洗，45 份输入中 44 份
+为 `success`、1 份为 `unstable`。0007 实施并通过内存审计后，项目负责人又明确授权按当前六项 Pipeline 重新落盘；本轮
+45/45 为 `success`。增加规则、改变语义、成员、顺序或 profile，仍须经过对应 design 和明确批准。
 
-上述 44/1 是首次九项 Pipeline 真实运行留下的产物状态。0004 随后把当时的顺序调整为 M16、M01—M08，并在内存审计中
+上述 44/1 是首次九项 Pipeline 的历史运行状态。0004 随后把当时的顺序调整为 M16、M01—M08，并在内存审计中
 得到 45/45 `success`、零 residual。之后逐阶段比较清洗前后的 Compare match unit，只有 M05、M07 已证明按自身职责
-改善直接算法输入；0006 因此把当前代码收缩为 `M05 → M07`。这些调查和 0006 实施均未运行真实入口，`artifacts/` 仍
-保留首次九项运行结果。收缩后的不落盘审计同样得到 45/45 `success`、零 residual，M05 为 2,621 条提议/5,242 个编辑，
-M07 为 1,240 条提议和编辑；单次纯 Pipeline 用时 45.604 秒，输入与 `artifacts/` 均未改变。
+改善直接算法输入；0006 因此把当时代码收缩为 `M05 → M07`，并在不落盘审计中得到 45/45 `success`、零 residual。
+M05 为 2,621 条提议/5,242 个编辑，M07 为 1,240 条提议和编辑；单次纯 Pipeline 用时 45.604 秒，输入与当时的
+`artifacts/` 均未改变。
+
+0007 实施后又对当前六项 Pipeline 做了一次只读、内存内审计：45/45 `success`、零 residual；M17、M18c、M18b、M18a
+依次产生 2,031、5、3、64 条整行删除提议。审计本身没有写出结果；随后获授权的真实入口运行成功覆盖了旧产物，当前
+`artifacts/v0.7.0` 含 45 份 cleaned、45 份 Markdown report、45 份权威 full JSON 和 45 个 `json-all` 硬链接。输入
+聚合摘要在落盘前后相同。完整审计口径和各阶段耗时见职责目录。
 
 ## 当前数据边界
 
@@ -83,11 +93,11 @@ mdpolish-govdoc-pilot/
 ├── pyproject.toml
 ├── src/govdoc_pilot/
 │   ├── __init__.py
-│   ├── govdoc_pipeline.py          # 按批准顺序组装 M05、M07
+│   ├── govdoc_pipeline.py          # 按批准顺序组装六项 Compare 核心规则
 │   ├── modifiers/                  # 每项规则一个文件，另含最小范围辅助
 │   └── __main__.py                 # 固定输入发现、逐文档运行与产物写入
 ├── tests/
-│   ├── modifiers/                  # 九项规则的独立虚构测试
+│   ├── modifiers/                  # 十三项规则的独立虚构测试
 │   └── test_govdoc_pipeline.py     # 组合、文件发现和临时产物测试
 └── research-wiki/
     ├── README.md
@@ -136,10 +146,9 @@ gh release download v0.7.0 \
 .venv/bin/python -m govdoc_pilot
 ```
 
-该命令会读取当前真实输入并生成包含原文的敏感产物。2026-08-29 经明确授权首次运行，九项 Pipeline 产物状态为 44 份
-`success`、1 份 `unstable`。当前代码已经历 0004 顺序修正，并由 0006 收缩为 M05、M07，但尚未重跑真实入口；再次运行
-仍需要对应授权，并会按同一输入的固定路径覆盖当前 `v0.7.0` report/JSON，`success` 时覆盖 cleaned，非 `success` 时
-删除旧 cleaned。
+该命令会读取当前真实输入并生成包含原文的敏感产物。2026-08-29 经明确授权首次运行九项 Pipeline 后，又经明确授权按
+0007 当前六项 Pipeline 重跑；最新一轮 45/45 为 `success`，`json-all` 重建成功。再次运行仍需要对应授权，并会按同一
+输入的固定路径覆盖当前 `v0.7.0` report/JSON，`success` 时覆盖 cleaned，非 `success` 时删除旧 cleaned。
 
 产物按输入相对路径写入：
 
@@ -173,7 +182,7 @@ Modifier 阶段和精确编辑。需要固定端口时使用：
   --port 8766
 ```
 
-每次批处理都会在 `json-all/` 中为本轮 full JSON 建立带 case 前缀的普通硬链接，以避免同名冲突和重复占用约 763 MiB
+每次批处理都会在 `json-all/` 中为本轮 full JSON 建立带 case 前缀的普通硬链接，以避免同名冲突和重复占用约 517 MiB
 存储。当前目录含 45 份；一次查看全部文档使用：
 
 ```bash
@@ -184,13 +193,6 @@ Modifier 阶段和精确编辑。需要固定端口时使用：
 评审器启动时会一次解析全部 full JSON，因此这个入口会比按 case 打开明显更慢；终端打印本机地址前不要重复启动。
 `json-all/` 是每轮可重建、被 Git 忽略的本地聚合视图，不是第二份评审事实，原始 JSON 仍以
 `json/<case>/uploads/` 为准。硬链接构建或发布失败会让批处理返回非零，并且不会把部分目录冒充为新视图。
-
-首次真实产物中唯一的 `unstable` 文档位于 `007-4`，可用下面的命令打开其所在 case：
-
-```bash
-.venv/bin/mdpolish-reviewer \
-  --review-dir artifacts/v0.7.0/json/007-4/uploads
-```
 
 评审器只监听本机地址；在终端按 `Ctrl+C` 停止。full JSON 含真实原文，不能复制到公开目录、提交 Git 或通过公网暴露。
 

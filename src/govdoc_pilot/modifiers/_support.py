@@ -10,6 +10,8 @@ from typing import Iterable
 from mdpolish import DocumentSnapshot, ProposedChange, TextEdit, TextSpan
 from mdpolish.text_ranges import physical_lines
 
+_TABLE_TAG_RE = re.compile(r"<\s*(?P<closing>/)?table\b[^<>]*>", re.IGNORECASE)
+
 
 @dataclass(frozen=True, slots=True)
 class RangeIndex:
@@ -156,6 +158,44 @@ def common_protected_ranges(markdown: str) -> RangeIndex:
             *_html_comment_ranges(markdown),
         )
     )
+
+
+def has_unescaped_pipe(text: str) -> bool:
+    """判断物理行是否含未被奇数个反斜杠转义的管道符。"""
+    for position, character in enumerate(text):
+        if character != "|":
+            continue
+        backslashes = 0
+        cursor = position - 1
+        while cursor >= 0 and text[cursor] == "\\":
+            backslashes += 1
+            cursor -= 1
+        if backslashes % 2 == 0:
+            return True
+    return False
+
+
+def html_table_ranges(markdown: str, common: RangeIndex) -> RangeIndex:
+    """保守返回 HTML table 范围；未闭合开标签保护到文档末尾。"""
+    stack: list[int] = []
+    spans: list[tuple[int, int]] = []
+    lines = physical_lines(markdown)
+    for match in _TABLE_TAG_RE.finditer(markdown):
+        if common.overlaps(match.start(), match.end()):
+            continue
+        if not match.group("closing"):
+            stack.append(match.start())
+            continue
+        if stack:
+            spans.append((stack.pop(), match.end()))
+            continue
+        for line in lines:
+            if line.content_start <= match.start() < line.full_end:
+                spans.append((line.content_start, line.full_end))
+                break
+    if stack:
+        spans.append((min(stack), len(markdown)))
+    return RangeIndex.build(spans)
 
 
 def proposal_for_edit(

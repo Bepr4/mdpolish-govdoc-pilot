@@ -27,18 +27,31 @@ def test_pipeline_preserves_clean_markdown_and_has_fixed_modifier_order() -> Non
     assert result.output_markdown == markdown
     assert tuple(modifier.modifier_id for modifier in result.modifiers) == (
         "govdoc.unwrap_center_div",
+        "govdoc.remove_known_template_pollution",
+        "govdoc.remove_repeated_latex_visual",
+        "govdoc.remove_visual_fill",
+        "govdoc.remove_low_diversity_cycle",
         "govdoc.unescape_hyphen",
     )
     assert result.changes == ()
 
 
-def test_pipeline_combines_two_core_modifiers_and_is_idempotent() -> None:
+def test_pipeline_combines_six_core_modifiers_and_is_idempotent() -> None:
     source = (
-        '<div align="center">居中</div>\r\n'
+        '<div align="center">The steps are:</div>\r\n'
+        + r"\rightarrow " * 50
+        + "\r\n"
+        + "." * 500
+        + "\r\n"
+        + "甲乙" * 250
+        + "\r\n"
         "编号 A\\-1\r\n"
     )
     expected = (
-        "居中\r\n"
+        "\r\n"
+        "\r\n"
+        "\r\n"
+        "\r\n"
         "编号 A-1\r\n"
     )
 
@@ -48,6 +61,10 @@ def test_pipeline_combines_two_core_modifiers_and_is_idempotent() -> None:
     assert result.output_markdown == expected
     assert tuple(dict.fromkeys(change.modifier_id for change in result.changes)) == (
         "govdoc.unwrap_center_div",
+        "govdoc.remove_known_template_pollution",
+        "govdoc.remove_repeated_latex_visual",
+        "govdoc.remove_visual_fill",
+        "govdoc.remove_low_diversity_cycle",
         "govdoc.unescape_hyphen",
     )
     rerun = build_pipeline().transform(expected)
@@ -147,7 +164,7 @@ def test_main_writes_collision_free_official_review_outputs(tmp_path: Path) -> N
         assert report.exists()
         parsed = parse_json_report(json.read_text(encoding="utf-8"), expected_detail="full")
         assert parsed["status"] == "success"
-        assert parsed["counts"]["modifier_count"] == 2
+        assert parsed["counts"]["modifier_count"] == 6
         assert parsed["counts"]["change_count"] == 0
 
     aggregate = artifact_root / "json-all"

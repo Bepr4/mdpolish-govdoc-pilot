@@ -1,11 +1,11 @@
 # GovDoc 基础 wheel 消费框架怎样工作
 
-当前项目用正式 `mdpolish` wheel 处理固定范围内的 GovDoc Markdown。文件发现、产物映射与失败隔离属于消费框架；九项
-已实现职责由
-[`0003-implement-first-nine-govdoc-modifiers.md`](../design/0003-implement-first-nine-govdoc-modifiers.md) 决定，当前只启用
-M05、M07 的核心组合由
-[`0006-narrow-compare-core-pipeline.md`](../design/0006-narrow-compare-core-pipeline.md) 决定。不同设计分开保存历史实现
-与当前选择，避免文件流程替规则猜测语义，也避免“未启用”被误解为“实现已删除”。
+当前项目用正式 `mdpolish` wheel 处理固定范围内的 GovDoc Markdown。文件发现、产物映射与失败隔离属于消费框架；首批
+九项已实现职责由
+[`0003-implement-first-nine-govdoc-modifiers.md`](../design/0003-implement-first-nine-govdoc-modifiers.md) 决定，0006 曾把
+Compare 核心收缩为 M05、M07，当前又由
+[`0007-add-content-pollution-modifiers.md`](../design/0007-add-content-pollution-modifiers.md) 增加 M17、M18a、M18b、M18c。
+不同设计分开保存历史实现与当前选择，避免文件流程替规则猜测语义，也避免“未启用”被误解为“实现已删除”。
 
 ## 当前数据流
 
@@ -40,12 +40,16 @@ GovDoc 输入跨多个 case 存在相同 basename。若像论文 pilot 一样把
 
 ## 当前 Pipeline 怎样组合规则
 
-`build_pipeline()` 固定按 `M05 → M07` 构造两项 Compare 核心 Modifier。M05 删除能可靠配对的纯居中 `div` 外壳，避免
-独立版式标签成为伪正文 match unit；M07 再在普通文本的保守范围内把确定多余的 `\-` 还原为 `-`。每项读取前一项应用
-后的新快照，最终再由正式 Pipeline 复查两项；仍有提议时结果是 `unstable`，不会靠重复运行补第二遍。
+`build_pipeline()` 固定按 `M05 → M17 → M18c → M18b → M18a → M07` 构造六项 Compare 核心 Modifier。M05 先删除能
+可靠配对的纯居中 `div` 外壳；M17 删除命中批准固定模板的完整物理行内容；M18c、M18b、M18a 再分别处理 LaTeX 视觉
+命令循环、灾难性视觉填充和通用短周期循环；M07 最后在普通文本的保守范围内把确定多余的 `\-` 还原为 `-`。每项读取
+前一项应用后的新快照，最终再由正式 Pipeline 复查六项；仍有提议时结果是 `unstable`，不会靠重复运行补第二遍。
 
 每个项目规则只读取 `DocumentSnapshot.markdown` 并返回绑定当前哈希的精确编辑；M05 的开闭标签必须作为同一条原子提议
-一起删除，M07 继续保护公式、HTML、链接目标、代码和表格等非普通文本范围。
+一起删除，M07 继续保护公式、HTML、链接目标、代码和表格等非普通文本范围。M17 与三个 M18 Modifier 只检查普通行、
+ATX 标题和无序列表的可见正文，保护代码、HTML、表格、链接、图片和不支持的 Markdown 外层；命中后删除整行内容但
+保留原行结束符，不建立 `unresolved`、隔离或运行时人工审核分支。模板、周期、覆盖率、命令和填充字符的精确边界以
+0007、代码元数据和测试为准。
 
 M01、M02、M03、M04、M06、M08、M16 的文件、工厂和独立测试继续保留，但当前 Pipeline 不调用它们。M01、M02、M03、
 M06、M08 已因 Compare 输入影响不足或副作用移出核心；M04 等待表格恢复与 provenance 证据，M16 等待图片资产、alt 和

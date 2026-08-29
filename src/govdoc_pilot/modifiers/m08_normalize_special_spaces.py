@@ -7,11 +7,16 @@ import re
 from mdpolish import DocumentSnapshot, Modifier, ProposedChange
 from mdpolish.text_ranges import physical_lines
 
-from ._support import RangeIndex, common_protected_ranges, proposal_for_edit
+from ._support import (
+    RangeIndex,
+    common_protected_ranges,
+    has_unescaped_pipe,
+    html_table_ranges,
+    proposal_for_edit,
+)
 
 _SPECIAL_REPLACEMENTS = {"\u00a0": " ", "\u200b": ""}
 _LINK_RE = re.compile(r"!?\[[^\[\]\r\n]*\]\((?P<target>[^()\r\n]*)\)")
-_TABLE_TAG_RE = re.compile(r"<\s*(?P<closing>/)?table\b[^<>]*>", re.IGNORECASE)
 _REASON = {
     "\u00a0": "把普通可见文本中的不换行空格规范为 ASCII 空格。",
     "\u200b": "删除普通可见文本中的零宽空格。",
@@ -25,10 +30,6 @@ def _is_escaped(text: str, position: int) -> bool:
         backslashes += 1
         cursor -= 1
     return backslashes % 2 == 1
-
-
-def _has_unescaped_pipe(text: str) -> bool:
-    return any(character == "|" and not _is_escaped(text, index) for index, character in enumerate(text))
 
 
 def _html_ranges(text: str, offset: int) -> tuple[list[tuple[int, int]], bool]:
@@ -125,41 +126,19 @@ def _sensitive_ranges(text: str, offset: int) -> tuple[RangeIndex, bool]:
     )
 
 
-def _html_table_ranges(markdown: str, common: RangeIndex) -> RangeIndex:
-    stack: list[int] = []
-    spans: list[tuple[int, int]] = []
-    lines = physical_lines(markdown)
-    for match in _TABLE_TAG_RE.finditer(markdown):
-        if common.overlaps(match.start(), match.end()):
-            continue
-        if not match.group("closing"):
-            stack.append(match.start())
-            continue
-        if stack:
-            spans.append((stack.pop(), match.end()))
-            continue
-        for line in lines:
-            if line.content_start <= match.start() < line.full_end:
-                spans.append((line.content_start, line.full_end))
-                break
-    if stack:
-        spans.append((min(stack), len(markdown)))
-    return RangeIndex.build(spans)
-
-
 def build_m08_modifier() -> Modifier:
     """构造 M08 Modifier。"""
 
     def propose(snapshot: DocumentSnapshot) -> tuple[ProposedChange, ...]:
         markdown = snapshot.markdown
         common = common_protected_ranges(markdown)
-        html_tables = _html_table_ranges(markdown, common)
+        html_tables = html_table_ranges(markdown, common)
         proposals: list[ProposedChange] = []
         for line in physical_lines(markdown):
             text = markdown[line.content_start : line.content_end]
             if not any(character in text for character in _SPECIAL_REPLACEMENTS):
                 continue
-            if _has_unescaped_pipe(text) or html_tables.overlaps(line.content_start, line.content_end):
+            if has_unescaped_pipe(text) or html_tables.overlaps(line.content_start, line.content_end):
                 continue
             sensitive, malformed = _sensitive_ranges(text, line.content_start)
             if malformed:

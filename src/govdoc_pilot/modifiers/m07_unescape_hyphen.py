@@ -7,11 +7,10 @@ import re
 from mdpolish import DocumentSnapshot, Modifier, ProposedChange
 from mdpolish.text_ranges import physical_lines
 
-from ._support import RangeIndex, common_protected_ranges, proposal_for_edit
+from ._support import RangeIndex, common_protected_ranges, html_table_ranges, proposal_for_edit
 
 _ESCAPED_HYPHEN_RE = re.compile(r"\\-")
 _LINK_RE = re.compile(r"!?\[[^\[\]\r\n]*\]\((?P<target>[^()\r\n]*)\)")
-_TABLE_TAG_RE = re.compile(r"<\s*(?P<closing>/)?table\b[^<>]*>", re.IGNORECASE)
 _REASON = "删除字母或数字之间连字符前的多余 Markdown 反斜杠。"
 
 
@@ -123,35 +122,13 @@ def _sensitive_ranges(text: str, offset: int) -> tuple[RangeIndex, bool]:
     return RangeIndex.build(spans), malformed
 
 
-def _html_table_ranges(markdown: str, common: RangeIndex) -> RangeIndex:
-    stack: list[int] = []
-    spans: list[tuple[int, int]] = []
-    lines = physical_lines(markdown)
-    for match in _TABLE_TAG_RE.finditer(markdown):
-        if common.overlaps(match.start(), match.end()):
-            continue
-        if not match.group("closing"):
-            stack.append(match.start())
-            continue
-        if stack:
-            spans.append((stack.pop(), match.end()))
-            continue
-        for line in lines:
-            if line.content_start <= match.start() < line.full_end:
-                spans.append((line.content_start, line.full_end))
-                break
-    if stack:
-        spans.append((min(stack), len(markdown)))
-    return RangeIndex.build(spans)
-
-
 def build_m07_modifier() -> Modifier:
     """构造 M07 Modifier。"""
 
     def propose(snapshot: DocumentSnapshot) -> tuple[ProposedChange, ...]:
         markdown = snapshot.markdown
         common = common_protected_ranges(markdown)
-        html_tables = _html_table_ranges(markdown, common)
+        html_tables = html_table_ranges(markdown, common)
         proposals: list[ProposedChange] = []
         for line in physical_lines(markdown):
             text = markdown[line.content_start : line.content_end]
