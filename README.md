@@ -12,7 +12,11 @@
 - [`0002-establish-basic-consumer-framework.md`](research-wiki/design/0002-establish-basic-consumer-framework.md)：安装并校验
   `mdpolish v0.7.0` 正式 wheel，建立固定输入发现、逐文档运行和官方评审产物骨架；
 - [`0003-implement-first-nine-govdoc-modifiers.md`](research-wiki/design/0003-implement-first-nine-govdoc-modifiers.md)：2026-08-29
-  批准并实现 M01、M02、M03、M04、M05、M06、M07、M08、M16，按固定顺序组成首条 GovDoc Pipeline。
+  批准并实现 M01、M02、M03、M04、M05、M06、M07、M08、M16，组成首条 GovDoc Pipeline；
+- [`0004-stabilize-image-removal-order.md`](research-wiki/design/0004-stabilize-image-removal-order.md)：2026-08-29 修正 M16
+  删除图片后产生下游格式候选的顺序问题，并改为复用 wheel 的公开物理行范围；
+- [`0005-rebuild-json-all-review-view.md`](research-wiki/design/0005-rebuild-json-all-review-view.md)：2026-08-29 批准每次
+  批处理后依据本轮实际写出的 full JSON 重建可由官方前端一次打开的 `json-all/` 硬链接视图。
 
 2026-08-28 还完成了
 [`govdoc-markdown-cleaning-opportunities.md`](research-wiki/reference/govdoc-markdown-cleaning-opportunities.md) 的只读问题
@@ -24,13 +28,17 @@
 必须治理的清洗问题；N02 损坏 HTML 表格也必须治理，但它属于恢复流程，不计入字符串 Modifier 数量。两者的具体算法和
 输出契约仍须经过后续 design。
 
-当前项目有可运行的基础框架、9 个 Modifier 和 34 项虚构输入测试。九项规则各自位于独立文件，其中 M06 直接复用正式
+当前项目有可运行的基础框架、9 个 Modifier 和 41 项虚构输入测试。九项规则各自位于独立文件，其中 M06 直接复用正式
 wheel 的 `html_table_layout()`，其余八项是本项目的纯提议函数。M16 只适用于当前“Markdown 输入目录没有图片资产”的
 固定 profile，不是通用图片清理规则。
 
 2026-08-29 已完成一次只读、内存内的候选聚合审计；随后经项目负责人明确授权运行首批真实清洗。45 份输入中 44 份为
 `success` 并写出 cleaned、Markdown report 和 full JSON，1 份为 `unstable`，只写出 report 和 full JSON、不提供 cleaned。
 增加规则、改变语义、成员、顺序或 profile，仍须经过对应 design 和明确批准。
+
+上述 44/1 是首次真实运行留下的产物状态。0004 已将当前代码顺序调整为 M16、M01—M08，并用虚构回归测试消除已知
+交互。随后对同一 45 份输入做了一次只读、内存内的完整 Pipeline 审计，得到 45/45 `success`、零 residual；审计没有
+写入输入或 `artifacts/`。尚未重新运行真实入口，因此 `artifacts/` 仍保留首次运行结果。
 
 ## 当前数据边界
 
@@ -124,9 +132,9 @@ gh release download v0.7.0 \
 .venv/bin/python -m govdoc_pilot
 ```
 
-该命令会读取当前真实输入并生成包含原文的敏感产物。2026-08-29 经明确授权首次运行；当前结果为 44 份 `success`、
-1 份 `unstable`。不稳定文档的 M16 删除图片后留下 5 个空 ATX 标题，最终 M01 复查因此产生 residual proposal；入口
-按约定不为它写出 cleaned。再次运行或改变规则仍需要对应授权。
+该命令会读取当前真实输入并生成包含原文的敏感产物。2026-08-29 经明确授权首次运行，产物状态为 44 份 `success`、
+1 份 `unstable`。0004 已在当前代码中修正该顺序问题，但尚未重跑真实入口；再次运行仍需要对应授权，并会按同一输入的
+固定路径覆盖当前 `v0.7.0` report/JSON，`success` 时覆盖 cleaned，非 `success` 时删除旧 cleaned。
 
 产物按输入相对路径写入：
 
@@ -134,10 +142,12 @@ gh release download v0.7.0 \
 artifacts/v0.7.0/
 ├── cleaned/<case>/uploads/<name>.md
 ├── reports/<case>/uploads/<name>.review.md
-└── json/<case>/uploads/<name>.review.json
+├── json/<case>/uploads/<name>.review.json
+└── json-all/<case>__<name>.review.json
 ```
 
-不同文档独立处理；读取或评审构建失败会清除该文档的同版本旧产物并继续，任一文档有问题时命令最终返回非零退出码。
+不同文档独立处理；读取或评审构建失败会清除该文档的同版本旧产物并继续。全部文档结束后，入口只用本轮实际写出的
+full JSON 原子重建 `json-all/`；任一文档或聚合构建有问题时命令最终返回非零退出码。
 
 ## 前端查看评审结果
 
@@ -155,10 +165,22 @@ Modifier 阶段和精确编辑。需要固定端口时使用：
 ```bash
 .venv/bin/mdpolish-reviewer \
   --review-dir artifacts/v0.7.0/json/001-2/uploads \
-  --port 8765
+  --port 8766
 ```
 
-当前唯一的 `unstable` 文档位于 `007-4`，可用下面的命令打开其所在 case：
+每次批处理都会在 `json-all/` 中为本轮 full JSON 建立带 case 前缀的普通硬链接，以避免同名冲突和重复占用约 763 MiB
+存储。当前目录含 45 份；一次查看全部文档使用：
+
+```bash
+.venv/bin/mdpolish-reviewer \
+  --review-dir artifacts/v0.7.0/json-all
+```
+
+评审器启动时会一次解析全部 full JSON，因此这个入口会比按 case 打开明显更慢；终端打印本机地址前不要重复启动。
+`json-all/` 是每轮可重建、被 Git 忽略的本地聚合视图，不是第二份评审事实，原始 JSON 仍以
+`json/<case>/uploads/` 为准。硬链接构建或发布失败会让批处理返回非零，并且不会把部分目录冒充为新视图。
+
+首次真实产物中唯一的 `unstable` 文档位于 `007-4`，可用下面的命令打开其所在 case：
 
 ```bash
 .venv/bin/mdpolish-reviewer \

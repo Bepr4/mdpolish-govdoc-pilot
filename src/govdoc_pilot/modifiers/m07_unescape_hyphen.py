@@ -5,8 +5,9 @@ from __future__ import annotations
 import re
 
 from mdpolish import DocumentSnapshot, Modifier, ProposedChange
+from mdpolish.text_ranges import physical_lines
 
-from ._support import RangeIndex, common_protected_ranges, physical_lines, proposal_for_edit
+from ._support import RangeIndex, common_protected_ranges, proposal_for_edit
 
 _ESCAPED_HYPHEN_RE = re.compile(r"\\-")
 _LINK_RE = re.compile(r"!?\[[^\[\]\r\n]*\]\((?P<target>[^()\r\n]*)\)")
@@ -136,8 +137,8 @@ def _html_table_ranges(markdown: str, common: RangeIndex) -> RangeIndex:
             spans.append((stack.pop(), match.end()))
             continue
         for line in lines:
-            if line.start <= match.start() < line.end:
-                spans.append((line.start, line.end))
+            if line.content_start <= match.start() < line.full_end:
+                spans.append((line.content_start, line.full_end))
                 break
     if stack:
         spans.append((min(stack), len(markdown)))
@@ -153,16 +154,16 @@ def build_m07_modifier() -> Modifier:
         html_tables = _html_table_ranges(markdown, common)
         proposals: list[ProposedChange] = []
         for line in physical_lines(markdown):
-            text = markdown[line.start : line.content_end]
+            text = markdown[line.content_start : line.content_end]
             if r"\-" not in text:
                 continue
-            sensitive, malformed = _sensitive_ranges(text, line.start)
+            sensitive, malformed = _sensitive_ranges(text, line.content_start)
             if malformed:
                 continue
             for match in _ESCAPED_HYPHEN_RE.finditer(text):
-                start = line.start + match.start()
-                end = line.start + match.end()
-                if start == line.start or end >= line.content_end:
+                start = line.content_start + match.start()
+                end = line.content_start + match.end()
+                if start == line.content_start or end >= line.content_end:
                     continue
                 if not (markdown[start - 1].isalnum() and markdown[end].isalnum()):
                     continue

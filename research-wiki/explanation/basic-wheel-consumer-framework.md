@@ -2,8 +2,9 @@
 
 当前项目用正式 `mdpolish` wheel 处理固定范围内的 GovDoc Markdown。文件发现、产物映射与失败隔离属于消费框架；当前
 九项清洗职责和顺序由已批准的
-[`0003-implement-first-nine-govdoc-modifiers.md`](../design/0003-implement-first-nine-govdoc-modifiers.md) 决定。二者分层，避免
-文件流程替规则猜测语义，也避免 Modifier 直接访问真实文件系统。
+[`0003-implement-first-nine-govdoc-modifiers.md`](../design/0003-implement-first-nine-govdoc-modifiers.md) 和
+[`0004-stabilize-image-removal-order.md`](../design/0004-stabilize-image-removal-order.md) 决定。二者分层，避免文件流程替
+规则猜测语义，也避免 Modifier 直接访问真实文件系统。
 
 ## 当前数据流
 
@@ -17,6 +18,7 @@
 3. 用上游正式 review API 建立 Markdown report 和 full JSON；
 4. 成功时把 cleaned、report 和 JSON 写入当前版本的 `artifacts/`；
 5. 失败时清理这篇文档可能残留的旧 cleaned，必要时清理无法确认有效的三类旧产物，再继续处理其他文档。
+6. 全部文档结束后，只用本轮实际写出的 full JSON 重建 `json-all/` 前端聚合视图。
 
 任一文档失败都会让整个命令返回非零退出码，不会因为其他文档成功而隐藏问题。
 
@@ -26,13 +28,20 @@ GovDoc 输入跨多个 case 存在相同 basename。若像论文 pilot 一样把
 结果。当前框架保留输入相对于 `compare/` 的 `<case>/uploads/` 层级，使 cleaned、report 和 JSON 都能无歧义映射回
 输入，同时不在代码中维护一份容易漂移的 case 清单。
 
-这也意味着上游评审器需要逐个打开 JSON 叶子目录。评审器只读取显式目录的直属 JSON，本项目不为方便而包装其内部
-接口或另写递归服务。
+保留层级的 `json/<case>/uploads/` 始终是评审事实来源。由于上游评审器只读取显式目录的直属普通 JSON，入口在每轮末尾
+按照已批准的 [`0005-rebuild-json-all-review-view.md`](../design/0005-rebuild-json-all-review-view.md) 额外生成平面
+`json-all/`：文件名加 case 前缀，每项是指向权威 JSON 同一 inode 的普通硬链接，不使用评审器拒绝的符号链接，也不复制
+大体积内容。
+
+聚合视图先在同版本 `artifacts/` 内的临时目录完整构建并校验，再替换上一轮完整视图。它只收集本轮确实写成功的 JSON，
+所以读取或评审失败的文档不会留下陈旧聚合项。硬链接或发布失败会让入口返回非零；权威分层 JSON 不受影响，半成品不会
+作为正式 `json-all/` 发布。
 
 ## 当前 Pipeline 怎样组合规则
 
-`build_pipeline()` 固定按 M01、M02、M03、M04、M05、M06、M07、M08、M16 的顺序构造九项 Modifier。每个规则读取前一
-项应用后的新快照，最终再由正式 Pipeline 复查全部规则；仍有提议时结果是 `unstable`，不会靠重复运行补第二遍。
+`build_pipeline()` 固定按 M16、M01、M02、M03、M04、M05、M06、M07、M08 的顺序构造九项 Modifier。M16 先删除当前
+profile 中的无效图片，使后续格式规则可以处理删除后显露的新结构；每个规则读取前一项应用后的新快照，最终再由正式
+Pipeline 复查全部规则。仍有提议时结果是 `unstable`，不会靠重复运行补第二遍。
 
 每个项目规则只读取 `DocumentSnapshot.markdown` 并返回绑定当前哈希的精确编辑；M05 的开闭标签必须作为同一条原子提议
 一起删除。M06 文件只返回正式 wheel 的 `html_table_layout()`，保留上游 ID、版本和适用边界，不复制实现。M16 根据当前
@@ -48,6 +57,7 @@ Pipeline 返回 `success` 只证明当前规则稳定执行；真实候选数量
 
 - 输入只以读取方式打开，框架没有任何写回输入目录的路径；
 - cleaned、Markdown report 和 full JSON 都可能还原真实内容，只能位于被 Git 忽略的 `artifacts/`；
+- `json-all/` 与分层权威 JSON 共享 inode，只用于只读评审，不应手工编辑；
 - UTF-8 解码异常会显式失败，不使用替换字符或静默降级；
 - 只清理当前文档映射到当前版本目录的旧产物，不碰输入、其他版本或相邻仓库；
 - 当前实现只安装 `mdpolish` 基础 wheel，不包含词典或论文项目 Modifier，也没有新增运行依赖。

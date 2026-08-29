@@ -5,8 +5,9 @@ from __future__ import annotations
 import re
 
 from mdpolish import DocumentSnapshot, Modifier, ProposedChange
+from mdpolish.text_ranges import physical_lines
 
-from ._support import common_protected_ranges, physical_lines, proposal_for_edit
+from ._support import common_protected_ranges, proposal_for_edit
 
 _HEADING_PREFIX_RE = re.compile(r"(?P<indent> {0,3})(?P<hashes>#{1,6})(?P<first>.)")
 _ALLOWED_PUNCTUATION = frozenset("(（“《")
@@ -20,14 +21,14 @@ def build_m02_modifier() -> Modifier:
         protected = common_protected_ranges(snapshot.markdown)
         proposals: list[ProposedChange] = []
         for line in physical_lines(snapshot.markdown):
-            content = snapshot.markdown[line.start : line.content_end]
+            content = snapshot.markdown[line.content_start : line.content_end]
             match = _HEADING_PREFIX_RE.match(content)
             if match is None:
                 continue
             first = match.group("first")
             if not (first.isalpha() or first in _ALLOWED_PUNCTUATION):
                 continue
-            insertion = line.start + match.start("first")
+            insertion = line.content_start + match.start("first")
             if protected.contains(insertion):
                 continue
             proposals.append(

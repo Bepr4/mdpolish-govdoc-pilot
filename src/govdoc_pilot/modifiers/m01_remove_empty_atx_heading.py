@@ -5,8 +5,9 @@ from __future__ import annotations
 import re
 
 from mdpolish import DocumentSnapshot, Modifier, ProposedChange
+from mdpolish.text_ranges import physical_lines
 
-from ._support import common_protected_ranges, physical_lines, proposal_for_edit
+from ._support import common_protected_ranges, proposal_for_edit
 
 _EMPTY_HEADING_RE = re.compile(r" {0,3}#{1,6}[ \t]*")
 _REASON = "删除没有标题正文的 ATX 标题标记，并保留原始换行。"
@@ -19,15 +20,15 @@ def build_m01_modifier() -> Modifier:
         protected = common_protected_ranges(snapshot.markdown)
         proposals: list[ProposedChange] = []
         for line in physical_lines(snapshot.markdown):
-            if protected.overlaps(line.start, line.content_end):
+            if protected.overlaps(line.content_start, line.content_end):
                 continue
-            content = snapshot.markdown[line.start : line.content_end]
+            content = snapshot.markdown[line.content_start : line.content_end]
             if _EMPTY_HEADING_RE.fullmatch(content) is None:
                 continue
             proposals.append(
                 proposal_for_edit(
                     snapshot,
-                    start=line.start,
+                    start=line.content_start,
                     end=line.content_end,
                     replacement="",
                     reason=_REASON,

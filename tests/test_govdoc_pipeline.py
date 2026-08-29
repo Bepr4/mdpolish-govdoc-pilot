@@ -3,7 +3,15 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from mdpolish import DocumentSnapshot, Modifier, Pipeline, ProposedChange, RunStatus
+from mdpolish import (
+    DocumentSnapshot,
+    Modifier,
+    Pipeline,
+    ProposedChange,
+    RunStatus,
+    TextEdit,
+    TextSpan,
+)
 from mdpolish.review import parse_json_report
 
 import govdoc_pilot.__main__ as runner
@@ -18,6 +26,7 @@ def test_pipeline_preserves_clean_markdown_and_has_fixed_modifier_order() -> Non
     assert result.status is RunStatus.SUCCESS
     assert result.output_markdown == markdown
     assert tuple(modifier.modifier_id for modifier in result.modifiers) == (
+        "govdoc.remove_markdown_image",
         "govdoc.remove_empty_atx_heading",
         "govdoc.fix_atx_heading_spacing",
         "govdoc.unlink_word_toc",
@@ -26,7 +35,6 @@ def test_pipeline_preserves_clean_markdown_and_has_fixed_modifier_order() -> Non
         "markdown.html_table_layout",
         "govdoc.unescape_hyphen",
         "govdoc.normalize_special_spaces",
-        "govdoc.remove_markdown_image",
     )
     assert result.changes == ()
 
@@ -60,6 +68,7 @@ def test_pipeline_combines_all_nine_modifiers_and_is_idempotent() -> None:
     assert result.status is RunStatus.SUCCESS
     assert result.output_markdown == expected
     assert tuple(dict.fromkeys(change.modifier_id for change in result.changes)) == (
+        "govdoc.remove_markdown_image",
         "govdoc.remove_empty_atx_heading",
         "govdoc.fix_atx_heading_spacing",
         "govdoc.unlink_word_toc",
@@ -68,9 +77,27 @@ def test_pipeline_combines_all_nine_modifiers_and_is_idempotent() -> None:
         "markdown.html_table_layout",
         "govdoc.unescape_hyphen",
         "govdoc.normalize_special_spaces",
-        "govdoc.remove_markdown_image",
     )
     rerun = build_pipeline().transform(expected)
+    assert rerun.status is RunStatus.SUCCESS
+    assert rerun.changes == ()
+    assert rerun.residual_proposals == ()
+
+
+def test_image_only_heading_is_stable_in_one_pipeline_run() -> None:
+    source = "# ![虚构图片](images/example.png)\n"
+
+    result = build_pipeline().transform(source)
+
+    assert result.status is RunStatus.SUCCESS
+    assert result.output_markdown == "\n"
+    assert tuple(change.modifier_id for change in result.changes) == (
+        "govdoc.remove_markdown_image",
+        "govdoc.remove_empty_atx_heading",
+    )
+    assert result.residual_proposals == ()
+
+    rerun = build_pipeline().transform(result.output_markdown)
     assert rerun.status is RunStatus.SUCCESS
     assert rerun.changes == ()
     assert rerun.residual_proposals == ()
@@ -115,6 +142,19 @@ def test_read_and_write_preserve_crlf(tmp_path: Path) -> None:
     assert output.read_bytes() == raw
 
 
+def test_no_input_preserves_previous_json_all_view(tmp_path: Path) -> None:
+    input_root = tmp_path / "compare"
+    artifact_root = tmp_path / "artifacts" / "v0.7.0"
+    previous = artifact_root / "json-all" / "previous.review.json"
+    previous.parent.mkdir(parents=True)
+    previous.write_text("旧完整视图\n", encoding="utf-8")
+
+    exit_code = runner.main(input_root=input_root, artifact_root=artifact_root)
+
+    assert exit_code == 1
+    assert previous.read_text(encoding="utf-8") == "旧完整视图\n"
+
+
 def test_main_writes_collision_free_official_review_outputs(tmp_path: Path) -> None:
     input_root = tmp_path / "compare"
     artifact_root = tmp_path / "artifacts" / "v0.7.0"
@@ -137,6 +177,18 @@ def test_main_writes_collision_free_official_review_outputs(tmp_path: Path) -> N
         assert parsed["status"] == "success"
         assert parsed["counts"]["modifier_count"] == 9
         assert parsed["counts"]["change_count"] == 0
+
+    aggregate = artifact_root / "json-all"
+    assert tuple(path.name for path in sorted(aggregate.iterdir())) == (
+        "001__same.review.json",
+        "002__same.review.json",
+    )
+    for case in ("001", "002"):
+        aggregate_json = aggregate / f"{case}__same.review.json"
+        authoritative_json = artifact_root / "json" / case / "uploads" / "same.review.json"
+        assert aggregate_json.is_file()
+        assert not aggregate_json.is_symlink()
+        assert aggregate_json.samefile(authoritative_json)
 
 
 def test_failed_document_does_not_block_successful_document(
@@ -181,6 +233,10 @@ def test_failed_document_does_not_block_successful_document(
     failed_json = artifact_root / "json" / "001" / "uploads" / "bad.review.json"
     parsed = parse_json_report(failed_json.read_text(encoding="utf-8"), expected_detail="full")
     assert parsed["status"] == "failed"
+    assert tuple(path.name for path in sorted((artifact_root / "json-all").iterdir())) == (
+        "001__bad.review.json",
+        "002__good.review.json",
+    )
 
 
 def test_read_failure_removes_stale_outputs_and_continues(tmp_path: Path) -> None:
@@ -197,9 +253,159 @@ def test_read_failure_removes_stale_outputs_and_continues(tmp_path: Path) -> Non
     for path in stale_paths.all():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("旧结果\n", encoding="utf-8")
+    stale_aggregate = artifact_root / "json-all" / "stale.review.json"
+    stale_aggregate.parent.mkdir(parents=True)
+    stale_aggregate.write_text("旧聚合结果\n", encoding="utf-8")
 
     exit_code = runner.main(input_root=input_root, artifact_root=artifact_root)
 
     assert exit_code == 1
     assert (artifact_root / "cleaned" / "002" / "uploads" / "good.md").exists()
     assert all(not path.exists() for path in stale_paths.all())
+    aggregate_files = tuple((artifact_root / "json-all").iterdir())
+    assert tuple(path.name for path in aggregate_files) == ("002__good.review.json",)
+    assert aggregate_files[0].samefile(
+        artifact_root / "json" / "002" / "uploads" / "good.review.json"
+    )
+
+
+def test_unstable_document_json_is_in_json_all(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    input_root = tmp_path / "compare"
+    artifact_root = tmp_path / "artifacts" / "v0.7.0"
+    source = input_root / "001" / "uploads" / "unstable.md"
+    source.parent.mkdir(parents=True)
+    source.write_text("正文\n", encoding="utf-8")
+
+    def always_insert(snapshot: DocumentSnapshot) -> tuple[ProposedChange, ...]:
+        return (
+            ProposedChange(
+                snapshot_sha256=snapshot.sha256,
+                reason="仅用于验证不稳定评审产物",
+                edits=(
+                    TextEdit(
+                        snapshot_sha256=snapshot.sha256,
+                        span=TextSpan(0, 0),
+                        expected_text="",
+                        replacement="前缀",
+                    ),
+                ),
+            ),
+        )
+
+    pipeline = Pipeline(
+        (
+            Modifier(
+                modifier_id="test.always_insert",
+                version="1.0.0",
+                parameters={},
+                applicability="仅用于验证不稳定评审产物",
+                propose=always_insert,
+            ),
+        )
+    )
+    monkeypatch.setattr(runner, "build_pipeline", lambda: pipeline)
+
+    exit_code = runner.main(input_root=input_root, artifact_root=artifact_root)
+
+    assert exit_code == 1
+    authoritative = artifact_root / "json" / "001" / "uploads" / "unstable.review.json"
+    aggregate = artifact_root / "json-all" / "001__unstable.review.json"
+    parsed = parse_json_report(authoritative.read_text(encoding="utf-8"), expected_detail="full")
+    assert parsed["status"] == "unstable"
+    assert aggregate.samefile(authoritative)
+    assert not (artifact_root / "cleaned" / "001" / "uploads" / "unstable.md").exists()
+
+
+def test_json_all_name_collision_preserves_previous_complete_view(tmp_path: Path) -> None:
+    artifact_root = tmp_path / "artifacts" / "v0.7.0"
+    first = artifact_root / "json" / "a" / "uploads" / "b__c.review.json"
+    second = artifact_root / "json" / "a__b" / "uploads" / "c.review.json"
+    for path in (first, second):
+        path.parent.mkdir(parents=True)
+        path.write_text("{}\n", encoding="utf-8")
+    previous = artifact_root / "json-all" / "previous.review.json"
+    previous.parent.mkdir(parents=True)
+    previous.write_text("旧完整视图\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="平面文件名冲突"):
+        runner._rebuild_json_all((first, second), artifact_root)
+
+    assert previous.read_text(encoding="utf-8") == "旧完整视图\n"
+    assert not tuple(artifact_root.glob(".json-all-*"))
+
+
+def test_json_all_hardlink_failure_preserves_previous_complete_view(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    artifact_root = tmp_path / "artifacts" / "v0.7.0"
+    source = artifact_root / "json" / "001" / "uploads" / "source.review.json"
+    source.parent.mkdir(parents=True)
+    source.write_text("{}\n", encoding="utf-8")
+    previous = artifact_root / "json-all" / "previous.review.json"
+    previous.parent.mkdir(parents=True)
+    previous.write_text("旧完整视图\n", encoding="utf-8")
+
+    def fail_hardlink(_source: Path, _destination: Path) -> None:
+        raise OSError("synthetic hardlink failure")
+
+    monkeypatch.setattr(runner.os, "link", fail_hardlink)
+
+    with pytest.raises(OSError, match="synthetic hardlink failure"):
+        runner._rebuild_json_all((source,), artifact_root)
+
+    assert previous.read_text(encoding="utf-8") == "旧完整视图\n"
+    assert not tuple(artifact_root.glob(".json-all-*"))
+
+
+def test_json_all_publish_failure_restores_previous_complete_view(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    artifact_root = tmp_path / "artifacts" / "v0.7.0"
+    source = artifact_root / "json" / "001" / "uploads" / "source.review.json"
+    source.parent.mkdir(parents=True)
+    source.write_text("{}\n", encoding="utf-8")
+    previous = artifact_root / "json-all" / "previous.review.json"
+    previous.parent.mkdir(parents=True)
+    previous.write_text("旧完整视图\n", encoding="utf-8")
+    original_rename = Path.rename
+
+    def fail_staging_publish(path: Path, target: Path) -> Path:
+        if path.name == "json-all" and path.parent.name.startswith(".json-all-build-"):
+            raise OSError("synthetic publish failure")
+        return original_rename(path, target)
+
+    monkeypatch.setattr(Path, "rename", fail_staging_publish)
+
+    with pytest.raises(OSError, match="synthetic publish failure"):
+        runner._rebuild_json_all((source,), artifact_root)
+
+    assert previous.read_text(encoding="utf-8") == "旧完整视图\n"
+    assert not tuple(artifact_root.glob(".json-all-*"))
+
+
+def test_main_returns_nonzero_when_json_all_rebuild_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    input_root = tmp_path / "compare"
+    artifact_root = tmp_path / "artifacts" / "v0.7.0"
+    source = input_root / "001" / "uploads" / "document.md"
+    source.parent.mkdir(parents=True)
+    source.write_text("正文\n", encoding="utf-8")
+
+    def fail_rebuild(_json_paths: tuple[Path, ...], _artifact_root: Path) -> None:
+        raise OSError("synthetic aggregate failure")
+
+    monkeypatch.setattr(runner, "_rebuild_json_all", fail_rebuild)
+
+    exit_code = runner.main(input_root=input_root, artifact_root=artifact_root)
+
+    assert exit_code == 1
+    assert (artifact_root / "cleaned" / "001" / "uploads" / "document.md").exists()
+    assert (artifact_root / "reports" / "001" / "uploads" / "document.review.md").exists()
+    assert (artifact_root / "json" / "001" / "uploads" / "document.review.json").exists()

@@ -8,15 +8,7 @@ import re
 from typing import Iterable
 
 from mdpolish import DocumentSnapshot, ProposedChange, TextEdit, TextSpan
-
-
-@dataclass(frozen=True, slots=True)
-class PhysicalLine:
-    """保留原始换行边界的一条物理行。"""
-
-    start: int
-    content_end: int
-    end: int
+from mdpolish.text_ranges import physical_lines
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,28 +46,6 @@ class RangeIndex:
         next_index = index + 1
         return next_index < len(self.spans) and self.spans[next_index][0] < end
 
-
-def physical_lines(markdown: str) -> tuple[PhysicalLine, ...]:
-    """按 LF、CRLF 或 CR 切分，并保留各自半开区间。"""
-    lines: list[PhysicalLine] = []
-    start = 0
-    cursor = 0
-    while cursor < len(markdown):
-        character = markdown[cursor]
-        if character not in "\r\n":
-            cursor += 1
-            continue
-        end = cursor + 1
-        if character == "\r" and end < len(markdown) and markdown[end] == "\n":
-            end += 1
-        lines.append(PhysicalLine(start=start, content_end=cursor, end=end))
-        start = end
-        cursor = end
-    if start < len(markdown):
-        lines.append(PhysicalLine(start=start, content_end=len(markdown), end=len(markdown)))
-    return tuple(lines)
-
-
 _FENCE_OPEN_RE = re.compile(r"^ {0,3}(?P<marker>`{3,}|~{3,})(?P<rest>.*)$")
 
 
@@ -87,7 +57,7 @@ def fenced_code_ranges(markdown: str) -> RangeIndex:
     marker_length = 0
 
     for line in physical_lines(markdown):
-        content = markdown[line.start : line.content_end]
+        content = markdown[line.content_start : line.content_end]
         if opening_start is None:
             match = _FENCE_OPEN_RE.fullmatch(content)
             if match is None:
@@ -95,7 +65,7 @@ def fenced_code_ranges(markdown: str) -> RangeIndex:
             marker = match.group("marker")
             if marker[0] == "`" and "`" in match.group("rest"):
                 continue
-            opening_start = line.start
+            opening_start = line.content_start
             marker_character = marker[0]
             marker_length = len(marker)
             continue
@@ -105,7 +75,7 @@ def fenced_code_ranges(markdown: str) -> RangeIndex:
             content,
         )
         if close_match is not None:
-            spans.append((opening_start, line.end))
+            spans.append((opening_start, line.full_end))
             opening_start = None
             marker_character = ""
             marker_length = 0
@@ -118,9 +88,9 @@ def fenced_code_ranges(markdown: str) -> RangeIndex:
 def _inline_code_ranges(markdown: str, blocked_lines: RangeIndex) -> list[tuple[int, int]]:
     spans: list[tuple[int, int]] = []
     for line in physical_lines(markdown):
-        if blocked_lines.overlaps(line.start, line.end):
+        if blocked_lines.overlaps(line.content_start, line.full_end):
             continue
-        cursor = line.start
+        cursor = line.content_start
         while cursor < line.content_end:
             if markdown[cursor] != "`":
                 cursor += 1
@@ -173,11 +143,11 @@ def common_protected_ranges(markdown: str) -> RangeIndex:
     fences = fenced_code_ranges(markdown)
     indented: list[tuple[int, int]] = []
     for line in physical_lines(markdown):
-        if fences.overlaps(line.start, line.end):
+        if fences.overlaps(line.content_start, line.full_end):
             continue
-        content = markdown[line.start : line.content_end]
+        content = markdown[line.content_start : line.content_end]
         if content.startswith("    ") or content.startswith("\t"):
-            indented.append((line.start, line.end))
+            indented.append((line.content_start, line.full_end))
     blocked_lines = RangeIndex.build((*fences.spans, *indented))
     return RangeIndex.build(
         (

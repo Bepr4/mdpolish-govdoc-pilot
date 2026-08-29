@@ -5,8 +5,9 @@ from __future__ import annotations
 import re
 
 from mdpolish import DocumentSnapshot, Modifier, ProposedChange
+from mdpolish.text_ranges import physical_lines
 
-from ._support import RangeIndex, common_protected_ranges, physical_lines, proposal_for_edit
+from ._support import RangeIndex, common_protected_ranges, proposal_for_edit
 
 _SPECIAL_REPLACEMENTS = {"\u00a0": " ", "\u200b": ""}
 _LINK_RE = re.compile(r"!?\[[^\[\]\r\n]*\]\((?P<target>[^()\r\n]*)\)")
@@ -138,8 +139,8 @@ def _html_table_ranges(markdown: str, common: RangeIndex) -> RangeIndex:
             spans.append((stack.pop(), match.end()))
             continue
         for line in lines:
-            if line.start <= match.start() < line.end:
-                spans.append((line.start, line.end))
+            if line.content_start <= match.start() < line.full_end:
+                spans.append((line.content_start, line.full_end))
                 break
     if stack:
         spans.append((min(stack), len(markdown)))
@@ -155,19 +156,19 @@ def build_m08_modifier() -> Modifier:
         html_tables = _html_table_ranges(markdown, common)
         proposals: list[ProposedChange] = []
         for line in physical_lines(markdown):
-            text = markdown[line.start : line.content_end]
+            text = markdown[line.content_start : line.content_end]
             if not any(character in text for character in _SPECIAL_REPLACEMENTS):
                 continue
-            if _has_unescaped_pipe(text) or html_tables.overlaps(line.start, line.content_end):
+            if _has_unescaped_pipe(text) or html_tables.overlaps(line.content_start, line.content_end):
                 continue
-            sensitive, malformed = _sensitive_ranges(text, line.start)
+            sensitive, malformed = _sensitive_ranges(text, line.content_start)
             if malformed:
                 continue
             for local_index, character in enumerate(text):
                 replacement = _SPECIAL_REPLACEMENTS.get(character)
                 if replacement is None:
                     continue
-                start = line.start + local_index
+                start = line.content_start + local_index
                 if common.contains(start) or sensitive.contains(start):
                     continue
                 proposals.append(
