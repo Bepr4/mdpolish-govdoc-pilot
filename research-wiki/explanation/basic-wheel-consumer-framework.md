@@ -5,6 +5,8 @@
 [`0003-implement-first-nine-govdoc-modifiers.md`](../design/0003-implement-first-nine-govdoc-modifiers.md) 决定，0006 曾把
 Compare 核心收缩为 M05、M07，当前又由
 [`0007-add-content-pollution-modifiers.md`](../design/0007-add-content-pollution-modifiers.md) 增加 M17、M18a、M18b、M18c。
+[`0008-handle-n02-m10-m19.md`](../design/0008-handle-n02-m10-m19.md) 进一步确认 N02 已由 Compare 承担、M10 暂缓，
+并实现了尚未启用的 M19。
 不同设计分开保存历史实现与当前选择，避免文件流程替规则猜测语义，也避免“未启用”被误解为“实现已删除”。
 
 ## 当前数据流
@@ -51,9 +53,16 @@ ATX 标题和无序列表的可见正文，保护代码、HTML、表格、链接
 保留原行结束符，不建立 `unresolved`、隔离或运行时人工审核分支。模板、周期、覆盖率、命令和填充字符的精确边界以
 0007、代码元数据和测试为准。
 
-M01、M02、M03、M04、M06、M08、M16 的文件、工厂和独立测试继续保留，但当前 Pipeline 不调用它们。M01、M02、M03、
-M06、M08 已因 Compare 输入影响不足或副作用移出核心；M04 等待表格恢复与 provenance 证据，M16 等待图片资产、alt 和
-正文块边界策略。精确理由和重新评审条件以 0006 为准，不能把这些规则静默加回当前组合。
+M19 v1.0.0 已实现，但 `build_pipeline()` 当前不调用它。它只在字母或数字之间还原批准的 `\~`、`\#` 和整行唯一
+`\*`，并与 M07、M08 共用代码、HTML、表格、链接目标和公式等保护范围。只读审计中，M19 产生 458 个精确编辑，
+对应改变 367 个 prose match unit 的 display/canonical text，没有改变 match unit 数量、类型或块边界。这证明它会进入
+Compare 的匹配文字，不等于已经证明最终精度提高；是否启用仍须下一份 design。
+
+M01、M02、M03、M04、M06、M08、M16、M19 的文件、工厂和独立测试继续保留，但当前 Pipeline 不调用它们。M01、M02、
+M03、M06、M08 已因 Compare 输入影响不足或副作用移出核心；M04 不改变 Compare 的表格匹配文字，且当前坏表恢复已由
+Compare 0009 承担；M16 等待图片资产、alt 和正文块边界策略；M19 等待启用决策。M10 当前没有实现，只有批准映射、
+生效范围和 Compare 消费契约都具备后才重新设计。精确理由和重新评审条件以 0006、0008 为准，不能把这些规则静默加回
+当前组合。
 
 Pipeline 返回 `success` 只证明当前规则稳定执行；真实候选数量、内容质量改善和生产适用性仍需分别评估，不能由自动测试
 结果替代。
