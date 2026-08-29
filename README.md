@@ -14,8 +14,13 @@
 
 同日完成了
 [`govdoc-markdown-cleaning-opportunities.md`](research-wiki/reference/govdoc-markdown-cleaning-opportunities.md) 的只读问题
-盘点：当前证据可拆成 18 个候选 Modifier 职责，另有 6 类问题必须交给回源、表格恢复、OCR、资产或对比流程。该报告
+盘点：当前证据可拆成 16 个候选 Modifier 职责，另有 6 类问题必须交给回源、表格恢复、OCR、资产或对比流程。该报告
 不是已批准规则，不改变当前空 Pipeline。
+
+各候选的单一职责、真实统计、匿名例子和不处理边界统一查阅
+[`govdoc-modifier-responsibility-catalog.md`](research-wiki/reference/govdoc-modifier-responsibility-catalog.md)。M18 已明确为
+必须治理的清洗问题；N02 损坏 HTML 表格也必须治理，但它属于恢复流程，不计入字符串 Modifier 数量。两者的具体算法和
+输出契约仍须经过后续 design。
 
 当前项目有可运行的基础框架和 7 项虚构输入测试，但 **没有任何 Modifier、清洗规则或 profile**。空 Pipeline 只会原样
 返回输入；存在 `cleaned/` 输出能力不表示已经清洗 GovDoc，也没有对真实文书运行本入口。
