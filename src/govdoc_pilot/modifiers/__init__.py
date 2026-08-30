@@ -8,6 +8,7 @@ from .m05_unwrap_center_div import build_m05_modifier
 from .m06_format_strict_html_table import build_m06_modifier
 from .m07_unescape_hyphen import build_m07_modifier
 from .m08_normalize_special_spaces import build_m08_modifier
+from .m11_remove_high_confidence_toc_blocks import build_m11_modifier
 from .m16_remove_markdown_image import build_m16_modifier
 from .m17_remove_known_template_pollution import build_m17_modifier
 from .m18a_remove_low_diversity_cycle import build_m18a_modifier
@@ -25,6 +26,7 @@ __all__ = [
     "build_m06_modifier",
     "build_m07_modifier",
     "build_m08_modifier",
+    "build_m11_modifier",
     "build_m16_modifier",
     "build_m17_modifier",
     "build_m18a_modifier",

@@ -9,7 +9,10 @@ Compare 核心收缩为 M05、M07，当前又由
 并实现 M19；[`0009-refine-pollution-edits-and-table-cycles.md`](../design/0009-refine-pollution-edits-and-table-cycles.md)
 收紧 M17、改用 M18 精确证据区间并增加 M18d；
 [`0010-enable-m19-and-land-eight-stage-pipeline.md`](../design/0010-enable-m19-and-land-eight-stage-pipeline.md) 最终批准
-当前八阶段组合并启用 M19。
+当时的八阶段组合并启用 M19；[`0011-remove-high-confidence-toc-blocks-and-freeze-pipeline.md`](../design/0011-remove-high-confidence-toc-blocks-and-freeze-pipeline.md)
+定义 M11 高置信目录块规则并完成 Compare A/B，
+[`0012-accept-local-reuse-reordering-and-enable-m11.md`](../design/0012-accept-local-reuse-reordering-and-enable-m11.md) 接受近似
+local-reuse 的候选重排代价、启用 M11 并冻结当前九阶段组合。
 不同设计分开保存历史实现与当前选择，避免文件流程替规则猜测语义，也避免“未启用”被误解为“实现已删除”。
 
 ## 当前数据流
@@ -46,16 +49,17 @@ GovDoc 输入跨多个 case 存在相同 basename。若像论文 pilot 一样把
 ## 当前 Pipeline 怎样组合规则
 
 `build_pipeline()` 固定按
-`M05 → M17(v2) → M18c(v2) → M18b(v2) → M18a(v2) → M18d → M19 → M07` 构造八项
+`M05 → M17(v2) → M18c(v2) → M18b(v2) → M18a(v2) → M18d → M11 → M19 → M07` 构造九项
 Compare 核心 Modifier。M05 先删除能可靠配对的纯居中 `div` 外壳；M17 再按四类强模板或批准完整正文摘要删除已知污染
 行。M18c、M18b、M18a 按从具体到通用的证据依次处理 LaTeX 视觉命令周期、灾难性视觉填充和普通短周期，M18d 随后
-删除同一显式 HTML 表格内连续 raw-exact 的完整行副本并保留第一个周期单元。M19 还原批准的窄标点转义，M07 最后把
-普通文本中确定多余的 `\-` 还原为 `-`。
+删除同一显式 HTML 表格内连续 raw-exact 的完整行副本并保留第一个周期单元。M11 接着删除有窄目录语法、单调页码和
+至少一项增强证据的完整目录块；M19 还原批准的窄标点转义，M07 最后把普通文本中确定多余的 `\-` 还原为 `-`。
 
-每项读取前一项应用后的新快照，最终再由正式 Pipeline 复查全部八项；仍有提议时结果是 `unstable`，不会靠重复运行补
-第二遍。2026-08-29 的不落盘组合审计和真实产物逐份校验均为 45/45 `success`、零 residual；同一输出再次运行八项
-规则产生零修改。聚合结果见
-[`eight-stage-pipeline-audit-and-landing-2026-08-29.md`](../reference/eight-stage-pipeline-audit-and-landing-2026-08-29.md)。
+每项读取前一项应用后的新快照，最终再由正式 Pipeline 复查全部九项；仍有提议时结果是 `unstable`，不会靠重复运行补
+第二遍。2026-08-30 的九阶段不落盘组合审计为 45/45 `success`、零 residual；同一输出再次运行九项规则产生零修改。
+随后获单独授权的正式入口把同一九阶段结果覆盖到 `artifacts/v0.7.0`，四类产物各 45 份并逐份验证通过。当前组合和
+落盘事实见 [`nine-stage-pipeline-audit-and-freeze-2026-08-30.md`](../reference/nine-stage-pipeline-audit-and-freeze-2026-08-30.md)、
+[`nine-stage-pipeline-landing-2026-08-30.md`](../reference/nine-stage-pipeline-landing-2026-08-30.md)。
 
 每个项目规则只读取 `DocumentSnapshot.markdown` 并返回绑定当前哈希的精确编辑。M05 的开闭标签作为同一条原子提议
 删除；M17 继续只支持普通行、ATX 标题和无序列表，并完整保护代码、HTML、表格、链接、图片和不支持的 Markdown
@@ -68,10 +72,21 @@ Unicode 标点/符号或可证明周期残片时才删除整行内容，且始�
 `<tr>` 周期，保留首周期单元，并保护损坏/嵌套结构、`rowspan`、链接、图片和代码。所有 M18 修改都直接形成精确编辑，
 不建立 `unresolved`、隔离或运行时人工审核分支。
 
+M11 v1.0.0 只接受至少三条完整物理行目录项组成的最大块：标题后必须有至少 6 个批准引导点字符和支持的行尾页码，页码
+单调不减，并且块还要具备专用目录标题、完整编号体系或同文档后续正文精确重现之一。它完整保护代码、HTML/表格、
+blockquote、链接、图片、混合正文、损坏结构和单行压缩目录；每个高置信块用一条连续空 replacement 删除，并保留末条
+目录项的行结束符，避免把两侧正文直接拼接。
+
+M11 的 Compare 契约保证非目录正文逐字不变、不产生跨删除位置的匹配、exact 不损失、SimHash 不新增正文关系；不保证
+近似 local-reuse 的候选窗口、对齐边界、代表点和持久化星形边逐条不变。完整 A/B 中 exact 不变，SimHash verified
+edge 减少 2,943 条且新增 0 条；4 条保留正文 evidence 因候选和分组重排没有保持相同窗口，但对应正文没有被删除。
+这项已知代价由 0012 明确接受，local-reuse 稳定性若需提高应在 Compare 中另行研究。
+
 M19 v1.0.0 当前已启用。它只在字母或数字之间还原批准的 `\~`、`\#` 和整行唯一 `\*`，并与 M07、M08 共用代码、
 HTML、表格、链接目标和公式等保护范围。旧七阶段候选审计中，它对应改变 367 个 prose match unit 的
-display/canonical text，没有改变 match unit 数量、类型或块边界；当前八阶段组合中产生 458 个精确编辑，分布为
-`\~` 423、`\#` 25、`\*` 10。它会进入 Compare 的匹配文字，但尚未验证最终分组精度。
+display/canonical text，没有改变 match unit 数量、类型或块边界；当前九阶段组合中产生 458 个精确编辑，分布为
+`\~` 423、`\#` 25、`\*` 10。它会进入 Compare 的匹配文字；M11 A/B 的两组都包含 M19，因此该实验不构成 M19
+自身的最终分组精度验证。
 
 M01、M02、M03、M04、M06、M08、M16 的文件、工厂和独立测试继续保留，但当前 Pipeline 不调用它们。M01、M02、
 M03、M06、M08 已因 Compare 输入影响不足或副作用移出核心；M04 不改变 Compare 的表格匹配文字，且当前坏表恢复已由
