@@ -20,22 +20,21 @@ def test_m17_metadata_and_exact_line_deletions() -> None:
     proposals = modifier.propose(snapshot)
 
     assert modifier.modifier_id == "govdoc.remove_known_template_pollution"
-    assert modifier.version == "1.0.0"
+    assert modifier.version == "2.0.0"
     assert modifier.parameters
     assert modifier.applicability
     assert isinstance(proposals, tuple)
-    assert len(proposals) == 3
+    assert len(proposals) == 2
     assert [edit.expected_text for proposal in proposals for edit in proposal.edits] == [
         "# The quick brown fox jumps over the lazy dog.",
         "- The steps are:",
-        "The image contains虚构内容",
     ]
     assert all(proposal.snapshot_sha256 == snapshot.sha256 for proposal in proposals)
 
     result = Pipeline((modifier,)).transform(snapshot.markdown)
 
     assert result.status is RunStatus.SUCCESS
-    assert result.output_markdown == "\r\n\r\n"
+    assert result.output_markdown == "\r\n\rThe image contains虚构内容\n"
     assert Pipeline((build_m17_modifier(),)).transform(result.output_markdown).changes == ()
 
 
@@ -60,8 +59,6 @@ def test_m17_matches_anonymized_digest_without_storing_real_template(
     (
         "quick brown fox",
         "PYTHAGOREAN",
-        "The image contains",
-        "The concept of a concept",
         "The steps are:",
         "Agree to be",
     ),

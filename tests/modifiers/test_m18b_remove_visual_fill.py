@@ -11,7 +11,7 @@ def test_m18b_metadata_and_exact_line_deletion() -> None:
     proposals = modifier.propose(snapshot)
 
     assert modifier.modifier_id == "govdoc.remove_visual_fill"
-    assert modifier.version == "1.0.0"
+    assert modifier.version == "2.0.0"
     assert modifier.parameters
     assert modifier.applicability
     assert isinstance(proposals, tuple)
@@ -40,14 +40,22 @@ def test_m18b_preserves_short_low_coverage_and_unapproved_fill() -> None:
     result = Pipeline((build_m18b_modifier(),)).transform(source)
 
     assert result.status is RunStatus.SUCCESS
-    assert result.output_markdown == source
-    assert result.changes == ()
+    assert result.output_markdown == (
+        "." * 499
+        + "\n"
+        + "正文" * 14
+        + "\n"
+        + "目录......12\n"
+        + "=" * 600
+        + "\n"
+    )
+    assert len(result.changes) == 1
 
     exact_coverage = "正文" * 15 + "." * 570 + "\n"
     exact_result = Pipeline((build_m18b_modifier(),)).transform(exact_coverage)
 
     assert exact_result.status is RunStatus.SUCCESS
-    assert exact_result.output_markdown == "\n"
+    assert exact_result.output_markdown == "正文" * 15 + "\n"
     assert len(exact_result.changes) == 1
 
 
@@ -58,7 +66,6 @@ def test_m18b_preserves_protected_contexts_and_empty_input() -> None:
         f"[{fill}](target)\n"
         f"| {fill} |\n"
         f"<span>{fill}</span>\n"
-        f"1. {fill}\n"
         f"> {fill}\n"
         f"```\n{fill}\n```\n"
     )

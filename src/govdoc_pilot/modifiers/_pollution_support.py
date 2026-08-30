@@ -111,42 +111,6 @@ def pollution_lines(
         )
 
 
-def maximal_periodic_span(
-    text: str,
-    *,
-    minimum_unit_length: int,
-    maximum_unit_length: int,
-    minimum_repetitions: int,
-    unit_is_supported: Callable[[str], bool] | None = None,
-) -> PeriodicSpan | None:
-    """用固定周期字符比较找到确定性最大连续循环范围。"""
-    best: PeriodicSpan | None = None
-    for unit_length in range(minimum_unit_length, maximum_unit_length + 1):
-        if len(text) < unit_length * minimum_repetitions:
-            continue
-        equal_run_start: int | None = None
-        comparison_count = len(text) - unit_length
-        for position in range(comparison_count + 1):
-            equal = position < comparison_count and text[position] == text[position + unit_length]
-            if equal:
-                if equal_run_start is None:
-                    equal_run_start = position
-                continue
-            if equal_run_start is not None:
-                region_end = position + unit_length
-                best = _select_periodic_candidate(
-                    text,
-                    region_start=equal_run_start,
-                    region_end=region_end,
-                    unit_length=unit_length,
-                    minimum_repetitions=minimum_repetitions,
-                    unit_is_supported=unit_is_supported,
-                    best=best,
-                )
-                equal_run_start = None
-    return best
-
-
 def all_periodic_spans(
     text: str,
     *,
@@ -343,44 +307,3 @@ def proposal_for_pollution_spans(
         ),
         reason=f"{rule_id}：删除{evidence_type}；区间数={len(merged)}；动作=局部删除。",
     )
-
-
-def _select_periodic_candidate(
-    text: str,
-    *,
-    region_start: int,
-    region_end: int,
-    unit_length: int,
-    minimum_repetitions: int,
-    unit_is_supported: Callable[[str], bool] | None,
-    best: PeriodicSpan | None,
-) -> PeriodicSpan | None:
-    maximum_offset = min(
-        unit_length - 1,
-        region_end - region_start - unit_length * minimum_repetitions,
-    )
-    for offset in range(maximum_offset + 1):
-        start = region_start + offset
-        unit = text[start : start + unit_length]
-        if unit_is_supported is not None and not unit_is_supported(unit):
-            continue
-        repetitions = (region_end - start) // unit_length
-        if repetitions < minimum_repetitions:
-            continue
-        candidate = PeriodicSpan(
-            start=start,
-            end=start + repetitions * unit_length,
-            unit_length=unit_length,
-            repetitions=repetitions,
-        )
-        if best is None or (
-            candidate.length,
-            -candidate.unit_length,
-            -candidate.start,
-        ) > (
-            best.length,
-            -best.unit_length,
-            -best.start,
-        ):
-            best = candidate
-    return best

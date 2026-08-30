@@ -9,7 +9,7 @@ import govdoc_pilot.modifiers.m17_remove_known_template_pollution as m17
 
 
 def _apply(source: str) -> tuple[str, int]:
-    modifier = m17.build_m17_v2_candidate_modifier()
+    modifier = m17.build_m17_modifier()
     snapshot = DocumentSnapshot(source)
     proposals = modifier.propose(snapshot)
     validate_modifier_batch(snapshot, proposals)
@@ -17,8 +17,8 @@ def _apply(source: str) -> tuple[str, int]:
     return applied.snapshot.markdown, len(applied.changes)
 
 
-def test_m17_v2_candidate_metadata_and_strong_templates() -> None:
-    modifier = m17.build_m17_v2_candidate_modifier()
+def test_m17_v2_metadata_and_strong_templates() -> None:
+    modifier = m17.build_m17_modifier()
     patterns = {
         dict(item)["template_id"]
         for item in dict(modifier.parameters)["template_patterns"]
@@ -48,14 +48,14 @@ def test_m17_v2_candidate_metadata_and_strong_templates() -> None:
         "The concept of a concept is discussed once in this long paragraph.",
     ),
 )
-def test_m17_v2_candidate_preserves_removed_broad_phrases(body: str) -> None:
+def test_m17_v2_preserves_removed_broad_phrases(body: str) -> None:
     output, changes = _apply(body + "\n")
 
     assert output == body + "\n"
     assert changes == 0
 
 
-def test_m17_v2_candidate_keeps_approved_anonymized_digest(
+def test_m17_v2_keeps_approved_anonymized_digest(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     body = "虚构匿名模板"
@@ -71,7 +71,7 @@ def test_m17_v2_candidate_keeps_approved_anonymized_digest(
     assert changes == 1
 
 
-def test_m17_v2_candidate_is_idempotent_without_using_pipeline() -> None:
+def test_m17_v2_is_idempotent_without_using_pipeline() -> None:
     first, changes = _apply("The steps are:\n普通正文\n")
     second, second_changes = _apply(first)
 

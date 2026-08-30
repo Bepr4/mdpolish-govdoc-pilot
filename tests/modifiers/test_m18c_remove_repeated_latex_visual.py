@@ -11,7 +11,7 @@ def test_m18c_metadata_and_exact_line_deletion() -> None:
     proposals = modifier.propose(snapshot)
 
     assert modifier.modifier_id == "govdoc.remove_repeated_latex_visual"
-    assert modifier.version == "1.0.0"
+    assert modifier.version == "2.0.0"
     assert modifier.parameters
     assert modifier.applicability
     assert isinstance(proposals, tuple)
@@ -54,7 +54,7 @@ def test_m18c_preserves_normal_formula_and_threshold_misses() -> None:
     exact_result = Pipeline((build_m18c_modifier(),)).transform(exact_coverage)
 
     assert exact_result.status is RunStatus.SUCCESS
-    assert exact_result.output_markdown == "\n"
+    assert exact_result.output_markdown == "正文" * 15 + "\n"
     assert len(exact_result.changes) == 1
 
 
@@ -66,7 +66,6 @@ def test_m18c_preserves_protected_contexts_and_empty_input() -> None:
         f"![{cycle}](image.png)\n"
         f"| {cycle} |\n"
         f"<span>{cycle}</span>\n"
-        f"1. {cycle}\n"
         f"> {cycle}\n"
         f"```\n{cycle}\n```\n"
     )

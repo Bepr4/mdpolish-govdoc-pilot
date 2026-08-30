@@ -226,8 +226,8 @@ def _cycles_from_region(
     return tuple(cycles)
 
 
-def build_m18d_candidate_modifier() -> Modifier:
-    """构造只供 0009 第一阶段独立审计的 M18d 候选。"""
+def build_m18d_modifier() -> Modifier:
+    """构造 M18d Modifier。"""
 
     def propose(snapshot: DocumentSnapshot) -> tuple[ProposedChange, ...]:
         proposals: list[ProposedChange] = []

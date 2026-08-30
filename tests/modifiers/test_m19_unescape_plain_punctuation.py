@@ -120,7 +120,7 @@ def test_m19_changes_visible_link_label_but_preserves_destination() -> None:
     assert len(result.changes) == 1
 
 
-def test_m19_runs_after_pollution_deletion_and_before_m07_in_candidate_order() -> None:
+def test_m19_runs_after_pollution_deletion_and_before_m07() -> None:
     source = r"A\~B" * 150 + "\r\n普通 A\\#1 与 A\\-2\r\n"
     expected = "\r\n普通 A#1 与 A-2\r\n"
 

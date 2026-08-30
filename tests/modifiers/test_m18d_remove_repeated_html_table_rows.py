@@ -3,7 +3,7 @@ from __future__ import annotations
 from mdpolish import DocumentSnapshot, apply_modifier_batch, validate_modifier_batch
 
 from govdoc_pilot.modifiers.m18d_remove_repeated_html_table_rows import (
-    build_m18d_candidate_modifier,
+    build_m18d_modifier,
 )
 
 
@@ -12,7 +12,7 @@ def _row(text: str, *, attributes: str = "") -> str:
 
 
 def _apply(source: str) -> tuple[str, tuple[object, ...], int]:
-    modifier = build_m18d_candidate_modifier()
+    modifier = build_m18d_modifier()
     snapshot = DocumentSnapshot(source)
     proposals = modifier.propose(snapshot)
     validate_modifier_batch(snapshot, proposals)
@@ -21,7 +21,7 @@ def _apply(source: str) -> tuple[str, tuple[object, ...], int]:
 
 
 def test_m18d_metadata_and_single_row_cycle_keeps_first_row() -> None:
-    modifier = build_m18d_candidate_modifier()
+    modifier = build_m18d_modifier()
     row = _row("甲" * 50)
     source = "<table>\n" + (row + "\n") * 10 + "</table>\n"
 

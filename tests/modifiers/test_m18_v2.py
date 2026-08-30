@@ -4,13 +4,13 @@ import pytest
 from mdpolish import DocumentSnapshot, Modifier, apply_modifier_batch, validate_modifier_batch
 
 from govdoc_pilot.modifiers.m18a_remove_low_diversity_cycle import (
-    build_m18a_v2_candidate_modifier,
+    build_m18a_modifier,
 )
 from govdoc_pilot.modifiers.m18b_remove_visual_fill import (
-    build_m18b_v2_candidate_modifier,
+    build_m18b_modifier,
 )
 from govdoc_pilot.modifiers.m18c_remove_repeated_latex_visual import (
-    build_m18c_v2_candidate_modifier,
+    build_m18c_modifier,
 )
 from govdoc_pilot.modifiers._pollution_support import all_periodic_spans
 
@@ -24,7 +24,7 @@ def _apply(modifier: Modifier, source: str) -> tuple[str, tuple[object, ...], in
 
 
 def test_m18a_v2_locally_deletes_low_coverage_span_and_preserves_body() -> None:
-    modifier = build_m18a_v2_candidate_modifier()
+    modifier = build_m18a_modifier()
     prefix = "有效前文" * 40
     suffix = "有效后文" * 40
     source = prefix + "甲乙" * 250 + suffix + "\n"
@@ -40,7 +40,7 @@ def test_m18a_v2_locally_deletes_low_coverage_span_and_preserves_body() -> None:
 
 
 def test_m18a_v2_removes_all_non_overlapping_spans_atomically() -> None:
-    modifier = build_m18a_v2_candidate_modifier()
+    modifier = build_m18a_modifier()
     source = "前文" + "甲" * 500 + "中段正文" + "乙丙" * 250 + "后文\n"
 
     output, proposals, changes = _apply(modifier, source)
@@ -53,7 +53,7 @@ def test_m18a_v2_removes_all_non_overlapping_spans_atomically() -> None:
 
 
 def test_m18a_v2_ordered_list_fragment_and_empty_body_remove_full_line() -> None:
-    modifier = build_m18a_v2_candidate_modifier()
+    modifier = build_m18a_modifier()
     source = "1. " + "甲乙丙丁" * 125 + "甲乙\r\n"
 
     output, proposals, changes = _apply(modifier, source)
@@ -66,7 +66,7 @@ def test_m18a_v2_ordered_list_fragment_and_empty_body_remove_full_line() -> None
 
 
 def test_m18a_v2_threshold_and_meaningful_residue_boundaries() -> None:
-    modifier = build_m18a_v2_candidate_modifier()
+    modifier = build_m18a_modifier()
     source = "甲" * 499 + "\n" + "123" + "乙" * 500 + "\n" + "。" + "丙" * 500 + "！\n"
 
     output, proposals, changes = _apply(modifier, source)
@@ -78,7 +78,7 @@ def test_m18a_v2_threshold_and_meaningful_residue_boundaries() -> None:
 
 
 def test_m18b_v2_deletes_multiple_fill_spans_and_keeps_text() -> None:
-    modifier = build_m18b_v2_candidate_modifier()
+    modifier = build_m18b_modifier()
     source = "开始" + "." * 500 + "正文" + "—" * 500 + "结束\n"
 
     output, proposals, changes = _apply(modifier, source)
@@ -90,7 +90,7 @@ def test_m18b_v2_deletes_multiple_fill_spans_and_keeps_text() -> None:
 
 
 def test_m18c_v2_enforces_span_and_repetition_thresholds() -> None:
-    modifier = build_m18c_v2_candidate_modifier()
+    modifier = build_m18c_modifier()
     unit = r"\rightarrow "
     unit_60 = r"\rightarrow " + "x" * 48
     source = unit * 41 + "\n" + unit_60 * 9 + "\n" + "正文" + unit * 42 + "结尾\n"
@@ -103,7 +103,7 @@ def test_m18c_v2_enforces_span_and_repetition_thresholds() -> None:
 
 
 def test_m18c_v2_accepts_exactly_ten_repetitions_at_500_characters() -> None:
-    modifier = build_m18c_v2_candidate_modifier()
+    modifier = build_m18c_modifier()
     unit_50 = r"\rightarrow " + "x" * 38
     assert len(unit_50) == 50
     source = "正文" + unit_50 * 10 + "结尾\n"
@@ -120,7 +120,7 @@ def test_m18a_v2_enforces_unit_length_and_overlap_tie_break() -> None:
     unit_21 = "abcdefghijklmnopqrstu"
     source = unit_20 * 25 + "\n" + unit_21 * 24 + "\n"
 
-    output, proposals, changes = _apply(build_m18a_v2_candidate_modifier(), source)
+    output, proposals, changes = _apply(build_m18a_modifier(), source)
     selected = all_periodic_spans(
         "甲乙" * 250,
         minimum_unit_length=1,
@@ -153,7 +153,7 @@ def test_m18a_v2_enforces_unit_length_and_overlap_tie_break() -> None:
 def test_m18a_v2_preserves_protected_contexts(wrapper: str) -> None:
     source = wrapper.format(cycle="甲乙" * 250)
 
-    output, proposals, changes = _apply(build_m18a_v2_candidate_modifier(), source)
+    output, proposals, changes = _apply(build_m18a_modifier(), source)
 
     assert output == source
     assert proposals == ()
@@ -163,12 +163,12 @@ def test_m18a_v2_preserves_protected_contexts(wrapper: str) -> None:
 @pytest.mark.parametrize(
     "factory",
     (
-        build_m18a_v2_candidate_modifier,
-        build_m18b_v2_candidate_modifier,
-        build_m18c_v2_candidate_modifier,
+        build_m18a_modifier,
+        build_m18b_modifier,
+        build_m18c_modifier,
     ),
 )
-def test_m18_v2_candidates_are_idempotent(factory: object) -> None:
+def test_m18_v2_modifiers_are_idempotent(factory: object) -> None:
     modifier = factory()  # type: ignore[operator]
     if modifier.modifier_id.endswith("low_diversity_cycle"):
         source = "正文" + "甲" * 500 + "结尾\n"
@@ -188,8 +188,8 @@ def test_m18_v2_candidates_are_idempotent(factory: object) -> None:
 def test_m18a_v2_handles_very_long_line_deterministically() -> None:
     source = "甲" * 300_000 + "\n"
 
-    first, first_proposals, _ = _apply(build_m18a_v2_candidate_modifier(), source)
-    second, second_proposals, _ = _apply(build_m18a_v2_candidate_modifier(), source)
+    first, first_proposals, _ = _apply(build_m18a_modifier(), source)
+    second, second_proposals, _ = _apply(build_m18a_modifier(), source)
 
     assert first == second == "\n"
     assert len(first_proposals) == len(second_proposals) == 1

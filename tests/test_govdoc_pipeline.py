@@ -31,12 +31,25 @@ def test_pipeline_preserves_clean_markdown_and_has_fixed_modifier_order() -> Non
         "govdoc.remove_repeated_latex_visual",
         "govdoc.remove_visual_fill",
         "govdoc.remove_low_diversity_cycle",
+        "govdoc.remove_repeated_html_table_rows",
+        "govdoc.unescape_plain_punctuation",
         "govdoc.unescape_hyphen",
+    )
+    assert tuple(modifier.version for modifier in result.modifiers) == (
+        "1.0.0",
+        "2.0.0",
+        "2.0.0",
+        "2.0.0",
+        "2.0.0",
+        "1.0.0",
+        "1.0.0",
+        "1.0.0",
     )
     assert result.changes == ()
 
 
-def test_pipeline_combines_six_core_modifiers_and_is_idempotent() -> None:
+def test_pipeline_combines_eight_core_modifiers_and_is_idempotent() -> None:
+    repeated_row = "<tr><td>" + "表格" * 25 + "</td></tr>"
     source = (
         '<div align="center">The steps are:</div>\r\n'
         + r"\rightarrow " * 50
@@ -45,6 +58,10 @@ def test_pipeline_combines_six_core_modifiers_and_is_idempotent() -> None:
         + "\r\n"
         + "甲乙" * 250
         + "\r\n"
+        + "<table>\r\n"
+        + (repeated_row + "\r\n") * 10
+        + "</table>\r\n"
+        + "代号 A\\~1\r\n"
         "编号 A\\-1\r\n"
     )
     expected = (
@@ -52,6 +69,10 @@ def test_pipeline_combines_six_core_modifiers_and_is_idempotent() -> None:
         "\r\n"
         "\r\n"
         "\r\n"
+        + "<table>\r\n"
+        + repeated_row
+        + "\r\n\r\n</table>\r\n"
+        + "代号 A~1\r\n"
         "编号 A-1\r\n"
     )
 
@@ -65,6 +86,8 @@ def test_pipeline_combines_six_core_modifiers_and_is_idempotent() -> None:
         "govdoc.remove_repeated_latex_visual",
         "govdoc.remove_visual_fill",
         "govdoc.remove_low_diversity_cycle",
+        "govdoc.remove_repeated_html_table_rows",
+        "govdoc.unescape_plain_punctuation",
         "govdoc.unescape_hyphen",
     )
     rerun = build_pipeline().transform(expected)
@@ -164,7 +187,7 @@ def test_main_writes_collision_free_official_review_outputs(tmp_path: Path) -> N
         assert report.exists()
         parsed = parse_json_report(json.read_text(encoding="utf-8"), expected_detail="full")
         assert parsed["status"] == "success"
-        assert parsed["counts"]["modifier_count"] == 6
+        assert parsed["counts"]["modifier_count"] == 8
         assert parsed["counts"]["change_count"] == 0
 
     aggregate = artifact_root / "json-all"
